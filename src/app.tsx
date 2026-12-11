@@ -1,0 +1,55 @@
+import { match, path } from './lib/router';
+import { Shell } from './components/Shell';
+import { Flash, Toasts } from './components/Fx';
+import { InstallBanner } from './components/Install';
+import { Home } from './screens/Home';
+import { Themes } from './screens/Themes';
+import { signal } from '@preact/signals';
+import { Profile } from './screens/Profile';
+import { Settings } from './screens/Settings';
+import { About } from './screens/About';
+import { useEffect } from 'preact/hooks';
+import { APP_NAME } from './config';
+import { getCategory } from './lib/categories';
+
+type GameMod = typeof import('./screens/game');
+const gameMod = signal<GameMod | null>(null);
+let gameP: Promise<GameMod> | null = null;
+export const loadGame = () => (gameP ??= import('./screens/game').then((m) => (gameMod.value = m)));
+// warm the game chunk once the home screen is idle
+if (typeof window !== 'undefined') {
+  const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+  idle(() => { void loadGame().catch(() => { gameP = null; }); });
+}
+const Loading = () => <div class="game"><div class="board-wrap" style={{ marginTop: '64px' }}><div class="board" /><div class="board-loading"><div class="spinner" /></div></div></div>;
+
+export function App() {
+  const G = gameMod.value;
+  const p = path.value;
+  let view, game = false, title = APP_NAME;
+  let m;
+  if (match('/', p)) view = <Home />;
+  else if (match('/streak', p)) { view = G ? <G.StreakScreen /> : <Loading />; game = true; title = `Streak · ${APP_NAME}`; }
+  else if (match('/themes', p)) { view = <Themes />; title = `Tactiques · ${APP_NAME}`; }
+  else if ((m = match('/themes/:id', p))) {
+    view = G ? <G.Trainer key={m.id} source={{ kind: 'theme', cat: m.id }} /> : <Loading />; game = true;
+    title = `${getCategory(m.id)?.name ?? 'Thème'} · ${APP_NAME}`;
+  }
+  else if (match('/review', p)) { view = G ? <G.Trainer key="review" source={{ kind: 'review' }} /> : <Loading />; game = true; title = `Mes erreurs · ${APP_NAME}`; }
+  else if (match('/profile', p)) { view = <Profile />; title = `Progression · ${APP_NAME}`; }
+  else if (match('/settings', p)) { view = <Settings />; title = `Réglages · ${APP_NAME}`; }
+  else if (match('/about', p)) { view = <About />; title = `À propos · ${APP_NAME}`; }
+  else view = <div class="page"><div class="empty"><div class="big">♞</div><p>Page introuvable.</p><a class="btn btn-primary" href="/">Accueil</a></div></div>;
+
+  useEffect(() => { document.title = title; }, [title]);
+  useEffect(() => { if (game && !G) void loadGame().catch(() => { gameP = null; }); }, [game, G]);
+
+  return (
+    <>
+      <Shell game={game}>{view}</Shell>
+      {!game && <InstallBanner />}
+      <Toasts inGame={game} />
+      <Flash />
+    </>
+  );
+}

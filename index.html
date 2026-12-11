@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr" data-theme="dark" data-board="green">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Le juste coup — Puzzles d'échecs</title>
+    <meta name="description" content="Progresse en tactique aux échecs : streak de puzzles à 3 vies et entraînement par thème. Gratuit, sans compte, hors ligne." />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Le juste coup" />
+    <link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="preload" href="/puzzles/v1/manifest.json" as="fetch" crossorigin />
+    <script>
+      // Apply saved theme before first paint (no flash).
+      try {
+        var s = JSON.parse(localStorage.getItem('ljc:v1') || 'null');
+        var t = s && s.settings && s.settings.theme;
+        if (!t && matchMedia('(prefers-color-scheme: light)').matches) t = 'light';
+        if (t) document.documentElement.dataset.theme = t;
+        if (s && s.settings && s.settings.board) document.documentElement.dataset.board = s.settings.board;
+        if (t === 'light') document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').content = 'default';
+        // preload one small chunk of the streak's starting band (~16 KB) so the first puzzle shows instantly
+        var runs = (s && s.stats && s.stats.runs || []).slice(-5).map(function (r) { return r.maxDiff; }).sort(function (a, b) { return a - b; });
+        var start = runs.length ? Math.max(400, Math.min(2800, runs[Math.floor(runs.length / 2)] - 300)) : 800;
+        var band = Math.min(2800, Math.max(400, Math.floor(start / 100) * 100));
+        var k = Math.floor(Math.random() * (band === 2800 ? 2 : 8));
+        window.__ljcPreChunk = { band: band, k: k };
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = '/puzzles/v1/s/' + band + '-' + k + '.json';
+        document.head.appendChild(l);
+      } catch (e) {}
+    </script>
+    <style>
+      /* boot skeleton: visible until JS renders */
+      html[data-theme="light"] #boot { background: #f4f3ef; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; background: #1b1a18; }
+      #boot div { width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(140deg, #95cc5c, #5e8a33); box-shadow: 0 4px 0 #5e8a33; animation: b 1s ease-in-out infinite alternate; }
+      @keyframes b { to { transform: translateY(-8px); } }
+    </style>
+  </head>
+  <body>
+    <div id="boot" aria-hidden="true"><div></div></div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

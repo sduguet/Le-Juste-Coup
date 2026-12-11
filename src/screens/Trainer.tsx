@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Board } from '../components/Board';
+import { MascotPop } from '../components/Mascot';
+import { Status, useKey } from '../components/GameBits';
+import { IconBack, IconBulb, IconEye, IconNext, IconReplay } from '../components/Icons';
+import { flash, toast } from '../components/Fx';
+import { usePuzzle } from '../hooks/usePuzzle';
+import { pickThemePuzzle } from '../lib/puzzles';
+import { BADGES, giveBadge, recordAttempt, settings, stats, updateStats } from '../lib/store';
+import { glickoUpdate } from '../lib/glicko';
+import { markSeen, seenReady } from '../lib/seen';
+import { getCategory, mainTheme, MOTIF_PRIORITY, TAG_LABELS } from '../lib/categories';
+import { navigate } from '../lib/router';
+import type { Puzzle } from '../lib/puzzle-engine';
+
+export type TrainerSource = { kind: 'theme'; cat: string } | { kind: 'review' };
+
+export function Trainer({ source }: { source: TrainerSource }) {
+  const cat = source.kind === 'theme' ? getCategory(source.cat) : undefined;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [empty, setEmpty] = useState(false);
+  const [hintLevel, setHintLevel] = useState(0);
+  const [delta, setDelta] = useState<{ v: number; k: number } | null>(null);
+  const [session, setSession] = useState({ solved: 0, total: 0 });
+  const [firstTry, setFirstTry] = useState(true);
+  const counted = useRef(false);
+  const exclude = useRef(new Set<string>());
+  const loadId = useRef(0);
+
+  const count = (p: Puzzle, ok: boolean) => {
+    if (counted.current) return;
+    counted.current = true;
+    setSession((s) => ({ solved: s.solved + (ok ? 1 : 0), total: s.total + 1 }));
+    const unlocked = recordAttempt({ puzzle: p, ok, mode: source.kind === 'review' ? 'review' : 'theme', category: cat?.id });
+    if (ok && giveBadge('first')) unlocked.push('first');
+    if (source.kind === 'theme') {
+      const g = stats.value.glicko;
+      // puzzles far below the player's level don't move the rating
+      if (p.rating >= g.rating - 400) {
+        const ng = glickoUpdate(g, p.rating, 80, ok ? 1 : 0);
+        const d = Math.round(ng.rating) - Math.round(g.rating);
+        updateStats((s) => ({ glicko: ng, ratingHistory: [...s.ratingHistory, { at: Date.now(), r: Math.round(ng.rating) }].slice(-200) }));
+        setDelta({ v: d, k: Date.now() });
+      }
+      const run = ok ? stats.value.cleanRun + 1 : 0;
+      updateStats(() => ({ cleanRun: run }));
+      if (run >= 20 && giveBadge('clean20')) unlocked.push('clean20');
+    }
+    for (const id of unlocked) {
+      const b = BADGES[id];
+      if (b) toast({ text: `Badge débloqué : ${b.name}`, icon: b.icon, kind: 'gold', ms: 3200 });
+    }
+  };
+
+  const pz = usePuzzle({
+    onSolved: () => {
+      const p = pz.puzzle!;
+      count(p, true);
+      flash('green');
+    },
+    onWrong: () => {
+      const p = pz.puzzle!;
+      setFirstTry(false);
+      count(p, false);
+      flash('red');
+      pz.retry(750);
+    },
+  });
+
+  const load = () => {
+    const id = ++loadId.current;
+    pz.stop();
+    setLoading(true);
+    setError(null);
+    setHintLevel(0);
+    setFirstTry(true);
+    setDelta(null);
+    counted.current = false;
+    const pick = (): Promise<Puzzle | null> => {
+      if (source.kind === 'theme') return pickThemePuzzle(source.cat, stats.value.glicko.rating, exclude.current);
+      const next = stats.value.missed.find((m) => !exclude.current.has(m.id));
+      return Promise.resolve(next ?? null);
+    };
+    seenReady()
+      .then(pick)
+      .then((p) => {
+        if (id !== loadId.current) return;
+        setLoading(false);
+        if (!p) { setEmpty(true); return; }
+        exclude.current.add(p.id);
+        markSeen(p.id);
+        pz.start(p);
+      })
+      .catch(() => {
+        if (id !== loadId.current) return;
+        setLoading(false);
+        setError(navigator.onLine === false ? 'Hors ligne : ce thème n’est pas encore téléchargé.' : 'Vérifie ta connexion puis réessaie.');
+      });
+  };
+  useEffect(() => { load(); }, []);
+
+  const onHint = () => {
+    const p = pz.puzzle;
+    if (!p) return;
+    if (hintLevel === 0 && pz.phase === 'player') {
+      setHintLevel(1);
+      count(p, false);
+      pz.hint();
+    } else if (hintLevel >= 1 && (pz.phase === 'player')) {
+      setHintLevel(2);
+      count(p, false);
+      pz.showSolution(50);
+    }
+  };
+
+  const done = pz.phase === 'solved' || pz.phase === 'failed';
+  useKey((e) => {
+    if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter') && done) { e.preventDefault(); load(); }
+    if ((e.key === 'h' || e.key === 'H') && pz.phase === 'player') onHint();
+  });
+
+  if (source.kind === 'theme' && !cat) {
+    return <div class="page"><div class="empty"><div class="big">🤔</div><p>Thème introuvable.</p><a class="btn" href="/themes">Retour aux thèmes</a></div></div>;
+  }
+
+  const title = cat?.name ?? 'Revoir mes erreurs';
+  const rating = Math.round(stats.value.glicko.rating);
+  const left = source.kind === 'review' ? stats.value.missed.filter((m) => !exclude.current.has(m.id)).length : 0;
+
+  if (empty) {
+    return (
+      <div class="page">
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/')}><IconBack /></button><h1>{title}</h1></div>
+        <div class="card empty">
+          <div class="big">🎉</div>
+          <h2 style={{ margin: '10px 0 6px' }}>{session.total ? 'Tout est revu !' : 'Aucune erreur à revoir'}</h2>
+          <p>{session.total ? `${session.solved} / ${session.total} réussis pendant cette révision.` : 'Les puzzles ratés en Streak ou en Tactiques apparaîtront ici.'}</p>
+          <a class="btn btn-primary" href="/streak">Lancer une streak</a>
+        </div>
+      </div>
+    );
+  }
+
+  const color = pz.playerColor;
+  const solvedSub = source.kind === 'review'
+    ? 'Retiré de ta liste d’erreurs'
+    : firstTry && hintLevel === 0 ? 'Du premier coup, sans indice' : hintLevel > 0 ? 'Indice utilisé : compté comme raté' : 'Après une erreur : compté comme raté';
+
+  return (
+    <div class="game">
+      <div class="board-wrap">
+        <Board
+          fen={pz.fen}
+          boardKey={pz.puzzle?.id ?? 'empty'}
+          orientation={color}
+          movable={pz.phase === 'player'}
+          lastMove={pz.lastMove}
+          marks={pz.marks}
+          badge={pz.badge}
+          arrows={pz.arrows}
+          shake={pz.shake}
+          autoQueen={settings.value.autoQueen && cat?.id !== 'underPromotion' && !pz.underPromo}
+          coords={settings.value.coords}
+          showLegal={settings.value.showLegal}
+          onMove={pz.userMove}
+        />
+        {loading && !pz.puzzle && <div class="board-loading"><div class="spinner" /></div>}
+        {pz.phase === 'solved' && pz.puzzle && <MascotPop key={pz.puzzle.id} puzzle={pz.puzzle} category={cat?.id} />}
+      </div>
+      <div class="game-side">
+        <div class="game-top">
+          <button class="icon-btn" aria-label="Retour" onClick={() => navigate(source.kind === 'theme' ? '/themes' : '/')}><IconBack /></button>
+          <div>
+            <div class="title">{title}</div>
+            <div class="muted" style={{ fontSize: '12px', fontWeight: 600 }}>
+              {source.kind === 'theme' ? `Session : ${session.solved} / ${session.total}` : `${left} restant${left > 1 ? 's' : ''}`}
+            </div>
+          </div>
+          <div class="spacer" />
+          {source.kind === 'theme' && (
+            <div class="chip num rating-chip" title="Ton rating tactique">
+              {rating}
+              {delta && <span key={delta.k} class={`delta ${delta.v >= 0 ? 'up' : 'down'}`}>{delta.v >= 0 ? `+${delta.v}` : delta.v}</span>}
+            </div>
+          )}
+        </div>
+        <div class="game-panel">
+          <div class="statbar">
+            <div class="diff"><small>Puzzle</small><b class="num">{pz.puzzle?.rating ?? '—'}</b></div>
+            <div class="sep" />
+            <div class="diff" style={{ minWidth: 0 }}>
+              <small>Thème</small>
+              <b style={{ fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {pz.puzzle ? (done ? pz.puzzle.themes.filter((t) => MOTIF_PRIORITY.includes(t)).map((t) => TAG_LABELS[t]).filter(Boolean).slice(0, 3).join(' · ') || cat?.name : cat?.name ?? TAG_LABELS[mainTheme(pz.puzzle.themes)] ?? '—') : '—'}
+              </b>
+            </div>
+            <div style={{ flex: 1 }} />
+          </div>
+          <Status
+            phase={pz.phase}
+            color={color}
+            goodMove={pz.badge?.kind === 'good'}
+            loading={loading}
+            error={error}
+            extra={{
+              solved: 'Résolu !', solvedSub,
+              wrong: 'Pas tout à fait…', wrongSub: 'Réessaie depuis la position',
+              failed: 'Solution affichée', failedSub: 'Ce puzzle reviendra dans tes erreurs',
+            }}
+          />
+          <div class="side-card only-desktop">
+            <h4>Session</h4>
+            <div class="side-stats">
+              <div><b class="num">{session.solved}</b><small>Réussis</small></div>
+              <div><b class="num">{session.total ? Math.round((session.solved / session.total) * 100) : 0} %</b><small>Précision</small></div>
+              <div><b class="num">{stats.value.cleanRun}</b><small>Série 1er essai</small></div>
+            </div>
+          </div>
+          <div class="game-actions">
+            {error ? (
+              <button class="btn btn-primary btn-lg" onClick={load}><IconReplay />Réessayer</button>
+            ) : done ? (
+              <button class="btn btn-primary btn-lg pulse" onClick={load} autoFocus><IconNext />Puzzle suivant</button>
+            ) : (
+              <button class="btn btn-blue" onClick={onHint} disabled={pz.phase !== 'player'}>
+                {hintLevel === 0 ? <><IconBulb />Indice</> : <><IconEye />Voir la solution</>}
+              </button>
+            )}
+          </div>
+          <div class="kbd-hint only-desktop"><kbd>H</kbd> indice · <kbd>N</kbd> puzzle suivant</div>
+        </div>
+      </div>
+    </div>
+  );
+}

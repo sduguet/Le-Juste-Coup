@@ -1,0 +1,61 @@
+import { defineConfig } from 'vite';
+import preact from '@preact/preset-vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    preact(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest: {
+        id: '/',
+        name: 'Le juste coup — Puzzles d’échecs',
+        short_name: 'Le juste coup',
+        description: 'Streak de puzzles à 3 vies et entraînement par thème.',
+        lang: 'fr',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        orientation: 'any',
+        background_color: '#1b1a18',
+        theme_color: '#1b1a18',
+        categories: ['games', 'education'],
+        icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        shortcuts: [
+          { name: 'Lancer une streak', short_name: 'Streak', url: '/streak', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Thèmes', url: '/themes', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+        ],
+      },
+      workbox: {
+        // app shell: hashed JS/CSS + html + pieces (puzzle data is cached at runtime)
+        globPatterns: ['**/*.{js,css,html,svg,webp,png,woff2}'],
+        globIgnores: ['**/puzzles/**', '**/icon-512.png', '**/maskable-512.png'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/puzzles\//, /^\/_vercel\//],
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/puzzles/') && url.pathname.endsWith('manifest.json'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'puzzles-manifest' },
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/puzzles/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'puzzles-v1',
+              expiration: { maxEntries: 80, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+      },
+    }),
+  ],
+  build: { target: 'es2022', cssMinify: true, reportCompressedSize: true },
+});
