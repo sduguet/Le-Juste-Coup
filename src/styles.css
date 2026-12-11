@@ -857,3 +857,14 @@ body:has(.no-nav)::before { opacity: .55; }
   .setting:has(.board-swatches) { flex-wrap: wrap; }
   .setting:has(.board-swatches) .board-swatches { width: 100%; justify-content: flex-start; }
 }
+
+/* ===== Mobile portrait: board slightly below the screen centre, within thumb reach ===== */
+@media (max-width: 899px) and (orientation: portrait) {
+  .game-panel { display: contents; }
+  .game-top { order: 0; }
+  .game-panel > * { width: calc(100% - 20px); max-width: 620px; flex: none; }
+  .game-panel > .statbar { order: 1; margin-top: auto; }
+  .game-panel > .status { order: 2; margin: 8px 0 10px; }
+  .board-wrap { order: 3; }
+  .game-panel > .game-actions { order: 4; margin: 12px 0 auto; padding-bottom: 12px; }
+}
