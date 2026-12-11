@@ -6,7 +6,7 @@ import { settings } from '../lib/store';
 import type { Arrow, Mark } from '../components/Board';
 import { checkSquare } from '../components/Board';
 
-export type Phase = 'idle' | 'opponent' | 'player' | 'wrong' | 'solution' | 'solved' | 'failed';
+export type Phase = 'idle' | 'opponent' | 'player' | 'wrong' | 'solution' | 'replay' | 'solved' | 'failed';
 
 export interface PuzzleCallbacks {
   onSolved?: () => void;
@@ -144,23 +144,16 @@ export function usePuzzle(cb: PuzzleCallbacks) {
     });
   };
 
-  /** Plays the remaining solution with arrows. Undoes a wrong move first if needed. */
-  const showSolution = (delay = 700) => {
-    const e = engine.current;
-    if (!e) return;
-    setHintSq(null);
+  /** Steps through the rest of the solution with arrows, then calls done. */
+  const runSolution = (e: PuzzleEngine, done: () => void) => {
     const step = () => {
-      if (e.solved || !e.expected) {
-        setPhase('failed');
-        cbRef.current.onSolutionDone?.();
-        return;
-      }
+      if (e.solved || !e.expected) { done(); return; }
       const uci = e.expected;
       const isPlayer = e.ply % 2 === 1;
       if (isPlayer) {
         const o = uciToObj(uci);
         setArrows([{ from: o.from, to: o.to, color: 'green' }]);
-        later(reduced() ? 200 : 520, () => {
+        later(reduced() ? 200 : 650, () => {
           const m = e.playExpected();
           moveSound(m);
           sync(m);
@@ -176,11 +169,46 @@ export function usePuzzle(cb: PuzzleCallbacks) {
         later(620, step);
       }
     };
+    step();
+  };
+
+  /** Plays the remaining solution with arrows. Undoes a wrong move first if needed. */
+  const showSolution = (delay = 700) => {
+    const e = engine.current;
+    if (!e) return;
+    setHintSq(null);
     later(delay, () => {
       setPhase('solution');
       const had = wrongOnBoard.current;
       takeBackWrong();
-      later(had ? 420 : 0, step);
+      later(had ? 420 : 0, () => runSolution(e, () => {
+        setPhase('failed');
+        cbRef.current.onSolutionDone?.();
+      }));
+    });
+  };
+
+  /** Back to the starting position, then replays the opponent's move and the whole solution. Repeatable. */
+  const replay = () => {
+    const p = puzzle;
+    if (!p || (phase !== 'failed' && phase !== 'replay')) return;
+    clear();
+    token.current++;
+    wrongOnBoard.current = false;
+    const e = new PuzzleEngine(p);
+    engine.current = e;
+    setFen(p.fen);
+    setLastMove(null);
+    setBadge(null);
+    setHintSq(null);
+    setArrows([]);
+    setProgress(e.progress);
+    setPhase('replay');
+    later(reduced() ? 300 : 900, () => {
+      const m = e.playOpponent();
+      moveSound(m);
+      sync(m);
+      later(700, () => runSolution(e, () => setPhase('failed')));
     });
   };
 
@@ -208,7 +236,7 @@ export function usePuzzle(cb: PuzzleCallbacks) {
     puzzle, fen, lastMove, phase, badge, arrows, shake, marks, progress,
     playerColor: e?.playerColor ?? 'w',
     underPromo,
-    start, userMove, retry, showSolution, hint, setPhase, later,
+    start, userMove, retry, showSolution, replay, hint, setPhase, later,
     stop: () => { clear(); token.current++; setPhase('idle'); },
   };
 }

@@ -1,5 +1,11 @@
 import { render } from 'preact';
 import { App } from './app';
+import '@fontsource/bungee/latin-400.css';
+import '@fontsource/kaushan-script/latin-400.css';
+import '@fontsource/barlow-semi-condensed/latin-500.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource/barlow-semi-condensed/latin-800.css';
 import './styles.css';
 import { toast } from './components/Fx';
 import { path } from './lib/router';

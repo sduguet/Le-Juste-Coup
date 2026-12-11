@@ -345,24 +345,46 @@ function Coords({ orientation }: { orientation: Color }) {
 }
 
 function Arrows({ arrows, xy }: { arrows: Arrow[]; xy: (sq: string) => number[] }) {
+  const W = 0.2, HW = 0.56, HL = 0.42, START = 0.2, TIP = 0.12;
   return (
     <svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">
       <defs>
-        {['green', 'red', 'blue', 'gold'].map((c) => (
-          <marker key={c} id={`ah-${c}`} markerWidth="4" markerHeight="4" refX="2.05" refY="2" orient="auto" markerUnits="strokeWidth">
-            <path d="M0,0 L4,2 L0,4 z" class={`ah ah-${c}`} />
-          </marker>
-        ))}
+        <filter id="arrow-shadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="0.05" stdDeviation="0.045" flood-color="#140d24" flood-opacity="0.55" />
+        </filter>
       </defs>
       {arrows.map((a, i) => {
         const [x1, y1] = xy(a.from), [x2, y2] = xy(a.to);
-        const cx1 = x1 + 0.5, cy1 = y1 + 0.5, cx2 = x2 + 0.5, cy2 = y2 + 0.5;
-        const len = Math.hypot(cx2 - cx1, cy2 - cy1);
-        const k = (len - 0.42) / len;
+        const sx = x1 + 0.5, sy = y1 + 0.5, tx = x2 + 0.5, ty = y2 + 0.5;
+        const dx = tx - sx, dy = ty - sy;
+        const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1);
+        // Knight moves bend once: long leg first, then the short one.
+        const pts: number[][] = knight
+          ? [[sx, sy], Math.abs(dy) > Math.abs(dx) ? [sx, ty] : [tx, sy], [tx, ty]]
+          : [[sx, sy], [tx, ty]];
+        // Pull the start off the piece centre and stop the tip just short of the target centre.
+        const unit = (p: number[], q: number[]) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+        const [ux0, uy0] = unit(pts[0], pts[1]);
+        pts[0] = [pts[0][0] + ux0 * START, pts[0][1] + uy0 * START];
+        const n = pts.length;
+        const [ux, uy] = unit(pts[n - 2], pts[n - 1]);
+        const tipX = tx - ux * TIP, tipY = ty - uy * TIP;
+        const baseX = tipX - ux * HL, baseY = tipY - uy * HL;
+        pts[n - 1] = [baseX + ux * 0.04, baseY + uy * 0.04];
+        const px = -uy, py = ux;
+        const head = [
+          [tipX, tipY],
+          [baseX + px * HW / 2, baseY + py * HW / 2],
+          [baseX + ux * 0.07, baseY + uy * 0.07],
+          [baseX - px * HW / 2, baseY - py * HW / 2],
+        ].map((p) => p.map((v) => v.toFixed(3)).join(',')).join(' ');
+        const d = pts.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(' ');
         const c = a.color ?? 'green';
         return (
-          <line key={i} class={`arrow arrow-${c}`} x1={cx1} y1={cy1} x2={cx1 + (cx2 - cx1) * k} y2={cy1 + (cy2 - cy1) * k}
-            stroke-width="0.17" stroke-linecap="round" marker-end={`url(#ah-${c})`} style={{ '--len': len } as any} />
+          <g key={`${a.from}${a.to}${i}`} class={`arrow arrow-${c}`} filter="url(#arrow-shadow)">
+            <path class="arrow-shaft" d={d} pathLength={1} stroke-width={W} />
+            <polygon class="arrow-head" points={head} stroke-width="0.05" />
+          </g>
         );
       })}
     </svg>

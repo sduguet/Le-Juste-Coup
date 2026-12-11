@@ -4,7 +4,8 @@ import { toast } from '../components/Fx';
 import { IconDownload } from '../components/Icons';
 
 const BOARDS: { id: BoardTheme; name: string; l: string; d: string }[] = [
-  { id: 'green', name: 'Vert', l: '#ebecd0', d: '#739552' },
+  { id: 'lunar', name: 'Lunaire', l: '#f6ead2', d: '#3b3166' },
+  { id: 'green', name: 'Vert classique', l: '#ebecd0', d: '#739552' },
   { id: 'wood', name: 'Bois', l: '#f0d9b5', d: '#b58863' },
   { id: 'blue', name: 'Bleu', l: '#dee3e6', d: '#8ca2ad' },
   { id: 'grey', name: 'Gris', l: '#d9d9d9', d: '#9a9a9a' },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board } from '../components/Board';
-import { MascotPop } from '../components/Mascot';
+import { MascotPop } from '../components/MascotPop';
 import { Status, useKey } from '../components/GameBits';
 import { IconBack, IconBulb, IconEye, IconNext, IconReplay } from '../components/Icons';
 import { flash, toast } from '../components/Fx';
@@ -114,10 +114,11 @@ export function Trainer({ source }: { source: TrainerSource }) {
     }
   };
 
-  const done = pz.phase === 'solved' || pz.phase === 'failed';
+  const done = pz.phase === 'solved' || pz.phase === 'failed' || pz.phase === 'replay';
   useKey((e) => {
     if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter') && done) { e.preventDefault(); load(); }
     if ((e.key === 'h' || e.key === 'H') && pz.phase === 'player') onHint();
+    if ((e.key === 'r' || e.key === 'R') && pz.phase === 'failed') pz.replay();
   });
 
   if (source.kind === 'theme' && !cat) {
@@ -221,14 +222,17 @@ export function Trainer({ source }: { source: TrainerSource }) {
             {error ? (
               <button class="btn btn-primary btn-lg" onClick={load}><IconReplay />Réessayer</button>
             ) : done ? (
-              <button class="btn btn-primary btn-lg pulse" onClick={load} autoFocus><IconNext />Puzzle suivant</button>
+              <>
+                {pz.phase !== 'solved' && <button class="btn btn-lg btn-replay" onClick={pz.replay} disabled={pz.phase === 'replay'} aria-label="Revoir la solution depuis le début" title="Revoir la solution (R)"><IconReplay /><span class="replay-label">Revoir</span></button>}
+                <button class="btn btn-primary btn-lg pulse" onClick={load} autoFocus><IconNext />Puzzle suivant</button>
+              </>
             ) : (
               <button class="btn btn-blue" onClick={onHint} disabled={pz.phase !== 'player'}>
                 {hintLevel === 0 ? <><IconBulb />Indice</> : <><IconEye />Voir la solution</>}
               </button>
             )}
           </div>
-          <div class="kbd-hint only-desktop"><kbd>H</kbd> indice · <kbd>N</kbd> puzzle suivant</div>
+          <div class="kbd-hint only-desktop"><kbd>H</kbd> indice · <kbd>R</kbd> revoir · <kbd>N</kbd> puzzle suivant</div>
         </div>
       </div>
     </div>

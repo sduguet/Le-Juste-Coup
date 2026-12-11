@@ -36,7 +36,7 @@ export function Profile() {
     <div class="page">
       <div class="page-head"><h1>Ma progression</h1></div>
       <div class="kpis">
-        <div class="kpi"><small>Rating tactique</small><b class="num">{rating}{provisional && <span style={{ fontSize: '18px' }}>?</span>}</b><span>{provisional ? 'Provisoire, joue des thèmes' : `± ${Math.round(s.glicko.rd * 2)}`}</span></div>
+        <div class="kpi"><small>Rating tactique</small><b class="num">{rating}{provisional && <small class="prov" title="Provisoire">?</small>}</b><span>{provisional ? 'Provisoire, joue des thèmes' : `± ${Math.round(s.glicko.rd * 2)}`}</span></div>
         <div class="kpi"><small>Record streak</small><b class="num">{s.streakBest}</b><span>{s.runs.length} partie{s.runs.length > 1 ? 's' : ''}</span></div>
         <div class="kpi"><small>Résolus</small><b class="num">{s.totalSolved}</b><span>{rate} % de réussite</span></div>
         <div class="kpi"><small>Flamme</small><b class="num">{dayStreak.value} 🔥</b><span>jours d’affilée</span></div>

@@ -3,7 +3,7 @@ import { DEFAULT_GLICKO, type Glicko } from './glicko';
 import type { Puzzle } from './puzzle-engine';
 import { setSoundEnabled } from './sound';
 
-export type BoardTheme = 'green' | 'wood' | 'blue' | 'grey';
+export type BoardTheme = 'lunar' | 'green' | 'wood' | 'blue' | 'grey';
 
 export interface Settings {
   theme: 'dark' | 'light';
@@ -40,7 +40,7 @@ const KEY = 'ljc:v1';
 export const DAILY_GOAL = 10;
 
 const defaultSettings: Settings = {
-  theme: 'dark', board: 'green', sound: true, haptics: true, autoQueen: false, coords: true, showLegal: true,
+  theme: 'dark', board: 'lunar', sound: true, haptics: true, autoQueen: false, coords: true, showLegal: true,
 };
 const defaultStats = (): Stats => ({
   glicko: { ...DEFAULT_GLICKO }, ratingHistory: [], streakBest: 0, runs: [], themeStats: {}, catProgress: {},
@@ -75,7 +75,7 @@ effect(() => {
   const s = settings.value;
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.board = s.board;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'dark' ? '#1b1a18' : '#f4f3ef');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'dark' ? '#0b0a1a' : '#f3e9d2');
   setSoundEnabled(s.sound);
 });
 if (typeof window !== 'undefined') {

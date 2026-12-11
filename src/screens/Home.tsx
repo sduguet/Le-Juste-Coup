@@ -1,6 +1,7 @@
 import { DAILY_GOAL, dayStreak, stats, todayCount, streakLevel } from '../lib/store';
 import { IconBolt, IconChevron, IconFlame } from '../components/Icons';
 import { Brand } from '../components/Shell';
+import { Mascot } from '../components/Mascot';
 
 export function Home() {
   const s = stats.value;
@@ -13,10 +14,11 @@ export function Home() {
     <div class="page">
       <div class="page-head mobile-brand"><Brand /></div>
       <section class="hero">
-        <div class="hero-piece" />
-        <span class="chip" style={{ background: 'rgb(255 255 255 / .12)', color: '#fff' }}><IconBolt />Mode principal</span>
-        <h2 style={{ marginTop: '12px' }}>Streak de puzzles</h2>
-        <p>Des puzzles de plus en plus durs. Trois vies. Jusqu’où iras-tu ?</p>
+        <div class="hero-piece" aria-hidden="true"><Mascot theme="default" size={150} /></div>
+        <span class="chip"><IconBolt />Mode principal</span>
+        <div style={{ marginTop: '14px' }}><span class="wobble"><h2>Streak de<br />puzzles</h2></span></div>
+        <span class="kicker">Jusqu’où iras-tu ?</span>
+        <p>Des puzzles de plus en plus durs. Trois vies. Pas une de plus.</p>
         <div class="hero-stats">
           <div class="hero-stat"><b class="num">{s.streakBest}</b><small>Record</small></div>
           <div class="hero-stat"><b class="num">{lvl ?? '—'}</b><small>Niveau</small></div>
@@ -26,7 +28,7 @@ export function Home() {
       </section>
 
       <div class="home-grid">
-        <div class="card goal">
+        <div class="cren cren-sm goal deal" style={{ '--i': 1 } as any}>
           <div class="ring" aria-label={`${today} puzzles sur ${DAILY_GOAL} aujourd’hui`}>
             <svg viewBox="0 0 80 80">
               <circle class="bg" cx="40" cy="40" r={r} />
@@ -35,16 +37,16 @@ export function Home() {
             <div class="ring-label num"><span>{Math.min(today, DAILY_GOAL)}<span class="muted" style={{ fontSize: '12px' }}>/{DAILY_GOAL}</span></span></div>
           </div>
           <div style={{ flex: 1 }}>
-            <h3 style={{ fontSize: '16px' }}>Objectif du jour</h3>
-            <p class="muted" style={{ margin: '2px 0 8px', fontSize: '13px' }}>
+            <h3>Objectif du jour</h3>
+            <p style={{ margin: '4px 0 8px', fontSize: '14.5px', fontWeight: 600 }}>
               {pct >= 1 ? 'Objectif atteint, bravo !' : `Encore ${DAILY_GOAL - today} puzzle${DAILY_GOAL - today > 1 ? 's' : ''} pour garder ta flamme.`}
             </p>
-            <span class={`flame${flame > 0 ? ' lit' : ''}`}><IconFlame /><span class="num">{flame}</span><small class="muted" style={{ fontSize: '13px', fontWeight: 600 }}>jour{flame > 1 ? 's' : ''}</small></span>
+            <span class={`flame${flame > 0 ? ' lit' : ''}`}><IconFlame /><span class="num">{flame}</span><small class="muted" style={{ fontSize: '14px', fontWeight: 700, fontFamily: 'var(--font)', textTransform: 'uppercase', letterSpacing: '.06em' }}>jour{flame > 1 ? 's' : ''}</small></span>
           </div>
         </div>
 
-        <a class="card link-card" href="/themes">
-          <div class="ico"><span class="wN" /></div>
+        <a class="cren cren-sm link-card deal" style={{ '--i': 2 } as any} href="/themes">
+          <div class="ico"><Mascot theme="fork" size={54} disc={false} /></div>
           <div>
             <h3>Entraînement par thème</h3>
             <p>Fourchettes, clouages, mats… à ton niveau ({Math.round(s.glicko.rating)}).</p>
@@ -52,8 +54,8 @@ export function Home() {
           <IconChevron />
         </a>
 
-        <a class="card link-card" href="/review">
-          <div class="ico"><span class="bQ" /></div>
+        <a class="cren cren-sm link-card deal" style={{ '--i': 3 } as any} href="/review">
+          <div class="ico"><Mascot theme="defensiveMove" size={54} disc={false} /></div>
           <div>
             <h3>Revoir mes erreurs</h3>
             <p>{s.missed.length ? `${s.missed.length} puzzle${s.missed.length > 1 ? 's' : ''} à retravailler` : 'Aucune erreur en attente'}</p>
@@ -61,8 +63,8 @@ export function Home() {
           <IconChevron />
         </a>
 
-        <a class="card link-card" href="/profile">
-          <div class="ico"><span class="wK" /></div>
+        <a class="cren cren-sm link-card deal" style={{ '--i': 4 } as any} href="/profile">
+          <div class="ico"><Mascot theme="promotion" size={54} disc={false} /></div>
           <div>
             <h3>Ma progression</h3>
             <p>{s.totalSolved} puzzles résolus · {Object.keys(s.badges).length} badge{Object.keys(s.badges).length > 1 ? 's' : ''}</p>

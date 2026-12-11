@@ -12,7 +12,7 @@ const NAV = [
 
 export const Brand = () => (
   <a class="brand" href="/" aria-label={`${APP_NAME}, accueil`}>
-    <span class="brand-logo"><span /></span>
+    <img class="brand-logo" src="/logo.svg" alt="" width="44" height="44" />
     <span class="brand-name">{APP_NAME}</span>
   </a>
 );

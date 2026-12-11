@@ -18,8 +18,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#1b1a18',
-        theme_color: '#1b1a18',
+        background_color: '#0b0a1a',
+        theme_color: '#0b0a1a',
         categories: ['games', 'education'],
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board } from '../components/Board';
-import { MascotPop } from '../components/Mascot';
+import { MascotPop } from '../components/MascotPop';
 import { Hearts, Status, useCountUp, useKey } from '../components/GameBits';
 import { IconClose, IconNext, IconReplay, IconSkip, IconTarget } from '../components/Icons';
 import { confetti, flash, toast } from '../components/Fx';
@@ -166,14 +166,15 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
     toast({ text: 'Puzzle passé', icon: '⏭️', ms: 1400 });
     load(target);
   };
-  const next = () => { if (pz.phase === 'failed' && livesRef.current > 0) load(target); };
+  const next = () => { if ((pz.phase === 'failed' || pz.phase === 'replay') && livesRef.current > 0) load(target); };
 
   useKey((e) => {
     if (over) return;
-    if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter' || e.key === ' ') && pz.phase === 'failed') { e.preventDefault(); next(); }
+    if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter' || e.key === ' ') && (pz.phase === 'failed' || pz.phase === 'replay')) { e.preventDefault(); next(); }
+    if ((e.key === 'r' || e.key === 'R') && pz.phase === 'failed') pz.replay();
   });
 
-  const failedNext = pz.phase === 'failed' && lives > 0;
+  const failedNext = (pz.phase === 'failed' || pz.phase === 'replay') && lives > 0;
   const color = pz.playerColor;
 
   return (
@@ -240,19 +241,22 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
             {error ? (
               <button class="btn btn-primary btn-lg" onClick={() => load(target)}><IconReplay />Réessayer</button>
             ) : failedNext ? (
-              <button class="btn btn-primary btn-lg pulse" onClick={next} autoFocus><IconNext />Puzzle suivant</button>
+              <>
+                <button class="btn btn-lg btn-replay" onClick={pz.replay} disabled={pz.phase === 'replay'} aria-label="Revoir la solution depuis le début" title="Revoir la solution (R)"><IconReplay /><span class="replay-label">Revoir</span></button>
+                <button class="btn btn-primary btn-lg pulse" onClick={next} autoFocus><IconNext />Puzzle suivant</button>
+              </>
             ) : (
               <button class="btn" disabled={skips <= 0 || pz.phase !== 'player'} onClick={skip} title="Une seule fois par partie">
                 <IconSkip />Passer {skips > 0 ? '(1)' : ''}
               </button>
             )}
           </div>
-          <div class="kbd-hint only-desktop">Une erreur coûte une vie · <kbd>N</kbd> puzzle suivant</div>
+          <div class="kbd-hint only-desktop">Une erreur coûte une vie · <kbd>R</kbd> revoir · <kbd>N</kbd> puzzle suivant</div>
         </div>
       </div>
       {confirmQuit && (
         <div class="overlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setConfirmQuit(false); }}>
-          <div class="modal">
+          <div class="modal confirm">
             <h2>Abandonner la série ?</h2>
             <p class="muted">Ton score de <b>{score}</b> sera enregistré{score > best0 ? ' comme nouveau record' : ''}.</p>
             <div class="modal-actions">

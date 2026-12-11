@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { IconHeart } from './Icons';
+import { IconHeart, IconReplay } from './Icons';
 import { Check, Cross, Star } from './Icons';
 import type { Phase } from '../hooks/usePuzzle';
 
@@ -66,6 +66,7 @@ export function Status({ phase, color, goodMove, loading, error, extra }: {
   else if (phase === 'solved') { cls = 'gold'; icon = <Star />; title = extra?.solved ?? 'Résolu !'; sub = extra?.solvedSub ?? 'Bien joué'; }
   else if (phase === 'wrong') { cls = 'bad'; icon = <Cross />; title = extra?.wrong ?? 'Raté !'; sub = extra?.wrongSub ?? 'Ce n’est pas le bon coup'; }
   else if (phase === 'solution') { cls = 'bad'; icon = <Cross />; title = 'La bonne suite'; sub = 'Regarde bien la solution…'; }
+  else if (phase === 'replay') { cls = 'info'; icon = <IconReplay />; title = 'Démonstration'; sub = 'Depuis la position de départ…'; }
   else if (phase === 'failed') { cls = 'bad'; icon = <Cross />; title = extra?.failed ?? 'Solution affichée'; sub = extra?.failedSub ?? 'On passe au suivant ?'; }
   const showDot = !cls && !loading && !error;
   return (
