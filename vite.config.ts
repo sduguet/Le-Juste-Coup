@@ -10,8 +10,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'Le juste coup — Puzzles d’échecs',
-        short_name: 'Le juste coup',
+        name: 'Le Juste Coup — Puzzles d’échecs',
+        short_name: 'Le Juste Coup',
         description: 'Streak de puzzles à 3 vies et entraînement par thème.',
         lang: 'fr',
         start_url: '/',
@@ -34,9 +34,10 @@ export default defineConfig({
       workbox: {
         // app shell: hashed JS/CSS + html + pieces (puzzle data is cached at runtime)
         globPatterns: ['**/*.{js,css,html,svg,webp,png,woff2}'],
-        globIgnores: ['**/puzzles/**', '**/icon-512.png', '**/maskable-512.png'],
+        globIgnores: ['**/puzzles/**', '**/icon-512.png', '**/maskable-512.png', 'push-sw.js'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/puzzles\//, /^\/_vercel\//],
+        navigateFallbackDenylist: [/^\/puzzles\//, /^\/_vercel\//, /^\/api\//],
+        importScripts: ['/push-sw.js'],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

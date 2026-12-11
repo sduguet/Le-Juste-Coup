@@ -1,5 +1,5 @@
 /* =====================================================================
-   Le juste coup — "1984 lunar colony" skin
+   Le Juste Coup — "1984 lunar colony" skin
    Display: Bungee · Script: Kaushan Script · UI: Barlow Semi Condensed
    The board keeps its Chess.com colours and the piece set.
    ===================================================================== */
@@ -868,3 +868,50 @@ body:has(.no-nav)::before { opacity: .55; }
   .board-wrap { order: 3; }
   .game-panel > .game-actions { order: 4; margin: 12px 0 auto; padding-bottom: 12px; }
 }
+
+/* ===== Reviews due + reminders ===== */
+.due-banner {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 16px; padding: 12px 16px 12px 12px;
+  text-decoration: none; color: #2a1405; border-radius: var(--radius);
+  background: linear-gradient(180deg, #ffd166, var(--gold) 55%, #ffab2e);
+  border: 3px solid var(--outline); box-shadow: 4px 5px 0 var(--hard-c);
+  transition: transform .18s var(--ease-out);
+}
+.due-banner:hover { transform: translateY(-2px) rotate(-.4deg); }
+.due-banner:active { transform: translateY(1px); }
+.due-count {
+  flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--outline); color: var(--gold); font: 400 22px/1 var(--font-display);
+  box-shadow: 0 0 0 3px #fff3c9; animation: duePulse 2.4s ease-in-out infinite;
+}
+@keyframes duePulse { 50% { box-shadow: 0 0 0 7px rgb(255 243 201 / .55); } }
+.due-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.due-text b { font: 400 16px/1.15 var(--font-display); text-transform: uppercase; }
+.due-text small { font-size: 13.5px; font-weight: 700; opacity: .8; }
+.due-banner > svg { width: 24px; height: 24px; flex: none; }
+.link-card .ico { position: relative; }
+.link-card .ico .ico-badge {
+  position: absolute; top: -6px; right: -8px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px;
+  display: grid; place-items: center; background: var(--red); color: #fff; font-size: 13px; font-weight: 800;
+  border: 2px solid var(--outline); width: auto;
+}
+.remind-card {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 12px 12px 14px;
+  background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 2px solid var(--blue-lo);
+  border-radius: var(--radius); box-shadow: 0 4px 0 rgb(0 0 0 / .45);
+}
+:root[data-theme="light"] .remind-card { background: var(--surface); box-shadow: 0 3px 0 rgb(42 31 61 / .18); }
+.remind-ico { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: #0b2440; animation: bellRing 3.2s ease-in-out infinite; transform-origin: 50% 10%; }
+.remind-ico svg { width: 22px; height: 22px; }
+@keyframes bellRing { 0%, 84%, 100% { transform: rotate(0); } 88% { transform: rotate(14deg); } 92% { transform: rotate(-12deg); } 96% { transform: rotate(6deg); } }
+.remind-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.remind-text b { font-size: 15.5px; font-weight: 800; line-height: 1.2; }
+.remind-text small { font-size: 13.5px; color: var(--muted); font-weight: 600; }
+.remind-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.remind-actions .icon-btn { width: 36px; height: 36px; }
+@media (max-width: 520px) {
+  .remind-card { flex-wrap: wrap; }
+  .remind-actions { width: 100%; justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) { .due-count, .remind-ico { animation: none; } }
+.switch:disabled { opacity: .45; cursor: not-allowed; }

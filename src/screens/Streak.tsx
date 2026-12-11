@@ -302,7 +302,7 @@ function EndModal({ score, best0, maxDiff, missed, onReplay }: { score: number; 
         )}
         <div class="modal-actions">
           <button class="btn btn-primary btn-lg btn-block" onClick={onReplay} autoFocus><IconReplay />Rejouer</button>
-          {missed.length > 0 && <button class="btn btn-block" onClick={() => navigate('/review')}>Revoir mes erreurs ({missed.length})</button>}
+          {missed.length > 0 && <button class="btn btn-block" onClick={() => navigate('/review?ahead')}>Revoir mes erreurs ({missed.length})</button>}
           <button class="btn btn-ghost btn-block" onClick={() => navigate('/')}>Accueil</button>
         </div>
       </div>

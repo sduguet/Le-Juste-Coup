@@ -1,4 +1,5 @@
-import { DAILY_GOAL, dayStreak, stats, todayCount, streakLevel } from '../lib/store';
+import { DAILY_GOAL, dayStreak, dueReviews, stats, todayCount, streakLevel } from '../lib/store';
+import { RemindOptIn } from '../components/Reminders';
 import { IconBolt, IconChevron, IconFlame } from '../components/Icons';
 import { Brand } from '../components/Shell';
 import { Mascot } from '../components/Mascot';
@@ -10,9 +11,21 @@ export function Home() {
   const r = 34, C = 2 * Math.PI * r;
   const flame = dayStreak.value;
   const lvl = streakLevel.value;
+  const due = dueReviews.value.length;
   return (
     <div class="page">
       <div class="page-head mobile-brand"><Brand /></div>
+      {due > 0 && (
+        <a class="due-banner deal" href="/review">
+          <span class="due-count num">{due}</span>
+          <span class="due-text">
+            <b>{due > 1 ? `${due} positions à revoir aujourd’hui` : '1 position à revoir aujourd’hui'}</b>
+            <small>Des puzzles que tu avais ratés · environ {Math.max(1, Math.round(due * 0.6))} min</small>
+          </span>
+          <IconChevron />
+        </a>
+      )}
+      <RemindOptIn />
       <section class="hero">
         <div class="hero-piece" aria-hidden="true"><Mascot theme="default" size={150} /></div>
         <span class="chip"><IconBolt />Mode principal</span>
@@ -55,10 +68,10 @@ export function Home() {
         </a>
 
         <a class="cren cren-sm link-card deal" style={{ '--i': 3 } as any} href="/review">
-          <div class="ico"><Mascot theme="defensiveMove" size={54} disc={false} /></div>
+          <div class="ico">{due > 0 && <span class="ico-badge num">{due}</span>}<Mascot theme="defensiveMove" size={54} disc={false} /></div>
           <div>
             <h3>Revoir mes erreurs</h3>
-            <p>{s.missed.length ? `${s.missed.length} puzzle${s.missed.length > 1 ? 's' : ''} à retravailler` : 'Aucune erreur en attente'}</p>
+            <p>{due ? `${due} à revoir aujourd’hui` : s.missed.length ? `${s.missed.length} en attente · rien à revoir aujourd’hui` : 'Aucune erreur en attente'}</p>
           </div>
           <IconChevron />
         </a>

@@ -2,6 +2,7 @@ import { signal, effect, computed } from '@preact/signals';
 import { DEFAULT_GLICKO, type Glicko } from './glicko';
 import type { Puzzle } from './puzzle-engine';
 import { setSoundEnabled } from './sound';
+import { dayKeyOf, isDue, onFail, onSuccess, type Card } from './srs';
 
 export type BoardTheme = 'lunar' | 'green' | 'wood' | 'blue' | 'grey';
 
@@ -13,6 +14,10 @@ export interface Settings {
   autoQueen: boolean;
   coords: boolean;
   showLegal: boolean;
+  /** Push reminders: subscribed on this device, and which kinds. */
+  push: boolean;
+  remindErrors: boolean;
+  remindStreak: boolean;
 }
 
 export interface HistoryItem { id: string; rating: number; ok: boolean; mode: 'streak' | 'theme' | 'review'; at: number; themes: string[] }
@@ -33,7 +38,11 @@ export interface Stats {
   badges: Record<string, number>;
   cleanRun: number;
   missed: Puzzle[];
+  /** Review schedule of each missed puzzle, by puzzle id. */
+  cards: Record<string, Card>;
   installDismissedAt: number;
+  /** Last time the reminder opt-in card was answered or dismissed. */
+  pushAskedAt: number;
 }
 
 const KEY = 'ljc:v1';
@@ -41,10 +50,11 @@ export const DAILY_GOAL = 10;
 
 const defaultSettings: Settings = {
   theme: 'dark', board: 'lunar', sound: true, haptics: true, autoQueen: false, coords: true, showLegal: true,
+  push: false, remindErrors: true, remindStreak: true,
 };
 const defaultStats = (): Stats => ({
   glicko: { ...DEFAULT_GLICKO }, ratingHistory: [], streakBest: 0, runs: [], themeStats: {}, catProgress: {},
-  history: [], days: {}, totalSolved: 0, totalAttempts: 0, badges: {}, cleanRun: 0, missed: [], installDismissedAt: 0,
+  history: [], days: {}, totalSolved: 0, totalAttempts: 0, badges: {}, cleanRun: 0, missed: [], cards: {}, installDismissedAt: 0, pushAskedAt: 0,
 });
 
 function load(): { settings: Settings; stats: Stats } {
@@ -52,7 +62,11 @@ function load(): { settings: Settings; stats: Stats } {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      return { settings: { ...defaultSettings, ...p.settings }, stats: { ...defaultStats(), ...p.stats } };
+      const st: Stats = { ...defaultStats(), ...p.stats };
+      // errors saved before spaced repetition existed are due right away
+      const cards = { ...st.cards };
+      for (const m of st.missed) cards[m.id] ??= { step: 0, due: dayKeyOf(new Date()) };
+      return { settings: { ...defaultSettings, ...p.settings }, stats: { ...st, cards } };
     }
   } catch { /* corrupted or unavailable */ }
   const prefersLight = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: light)').matches;
@@ -125,6 +139,13 @@ export const dayStreak = computed(() => {
   return streak;
 });
 
+/** Missed puzzles whose review is due today (oldest due first). */
+export const dueReviews = computed(() => {
+  const today = dayKey();
+  const { missed, cards } = stats.value;
+  return missed.filter((m) => isDue(cards[m.id], today)).sort((a, b) => (cards[a.id]?.due ?? '').localeCompare(cards[b.id]?.due ?? ''));
+});
+
 /** Median of the max difficulty reached on the last 5 runs (streak level). */
 export const streakLevel = computed(() => {
   const r = stats.value.runs.slice(-5).map((x) => x.maxDiff).sort((a, b) => a - b);
@@ -161,8 +182,16 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
     const keys = Object.keys(days).sort();
     if (keys.length > 120) for (const k of keys.slice(0, keys.length - 120)) delete days[k];
     let missed = s.missed;
-    if (!ok && !missed.some((m) => m.id === puzzle.id)) missed = [puzzle, ...missed].slice(0, 60);
-    if (ok && mode === 'review') missed = missed.filter((m) => m.id !== puzzle.id);
+    const cards = { ...s.cards };
+    if (!ok) {
+      if (!missed.some((m) => m.id === puzzle.id)) missed = [puzzle, ...missed].slice(0, 60);
+      cards[puzzle.id] = onFail(day);
+    } else if (mode === 'review') {
+      const next = onSuccess(cards[puzzle.id], day);
+      if (next) cards[puzzle.id] = next;
+      else { missed = missed.filter((m) => m.id !== puzzle.id); delete cards[puzzle.id]; }
+    }
+    for (const id of Object.keys(cards)) if (!missed.some((m) => m.id === id)) delete cards[id];
     const badges = { ...s.badges };
     const give = (id: string) => { if (!badges[id]) { badges[id] = Date.now(); unlocked.push(id); } };
     if (ok && mode === 'review') give('reviewed');
@@ -170,7 +199,7 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
     if (played >= 10) give('explorer');
     if ((s.totalSolved + (ok ? 1 : 0)) >= 100) give('hundred');
     if (days[day] === DAILY_GOAL) give('goal');
-    return { themeStats, catProgress, history, days, missed, badges, totalSolved: s.totalSolved + (ok ? 1 : 0), totalAttempts: s.totalAttempts + 1 };
+    return { themeStats, catProgress, history, days, missed, cards, badges, totalSolved: s.totalSolved + (ok ? 1 : 0), totalAttempts: s.totalAttempts + 1 };
   });
   return unlocked;
 }

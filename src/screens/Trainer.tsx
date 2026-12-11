@@ -6,7 +6,8 @@ import { IconBack, IconBulb, IconEye, IconNext, IconReplay } from '../components
 import { flash, toast } from '../components/Fx';
 import { usePuzzle } from '../hooks/usePuzzle';
 import { pickThemePuzzle } from '../lib/puzzles';
-import { BADGES, giveBadge, recordAttempt, settings, stats, updateStats } from '../lib/store';
+import { BADGES, dayKey, dueReviews, giveBadge, recordAttempt, settings, stats, updateStats } from '../lib/store';
+import { daysBetween } from '../lib/srs';
 import { glickoUpdate } from '../lib/glicko';
 import { markSeen, seenReady } from '../lib/seen';
 import { getCategory, mainTheme, MOTIF_PRIORITY, TAG_LABELS } from '../lib/categories';
@@ -27,6 +28,8 @@ export function Trainer({ source }: { source: TrainerSource }) {
   const counted = useRef(false);
   const exclude = useRef(new Set<string>());
   const loadId = useRef(0);
+  // "?ahead": replay waiting errors now (e.g. right after a streak), without moving their schedule
+  const ahead = useRef(source.kind === 'review' && new URLSearchParams(location.search).has('ahead'));
 
   const count = (p: Puzzle, ok: boolean) => {
     if (counted.current) return;
@@ -79,7 +82,10 @@ export function Trainer({ source }: { source: TrainerSource }) {
     counted.current = false;
     const pick = (): Promise<Puzzle | null> => {
       if (source.kind === 'theme') return pickThemePuzzle(source.cat, stats.value.glicko.rating, exclude.current);
-      const next = stats.value.missed.find((m) => !exclude.current.has(m.id));
+      const list = ahead.current
+        ? [...stats.value.missed].sort((a, b) => (stats.value.cards[a.id]?.due ?? '').localeCompare(stats.value.cards[b.id]?.due ?? ''))
+        : dueReviews.value;
+      const next = list.find((m) => !exclude.current.has(m.id));
       return Promise.resolve(next ?? null);
     };
     seenReady()
@@ -88,6 +94,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
         if (id !== loadId.current) return;
         setLoading(false);
         if (!p) { setEmpty(true); return; }
+        setEmpty(false);
         exclude.current.add(p.id);
         markSeen(p.id);
         pz.start(p);
@@ -127,25 +134,48 @@ export function Trainer({ source }: { source: TrainerSource }) {
 
   const title = cat?.name ?? 'Revoir mes erreurs';
   const rating = Math.round(stats.value.glicko.rating);
-  const left = source.kind === 'review' ? stats.value.missed.filter((m) => !exclude.current.has(m.id)).length : 0;
+  const left = source.kind === 'review'
+    ? (ahead.current ? stats.value.missed : dueReviews.value).filter((m) => !exclude.current.has(m.id)).length
+    : 0;
 
   if (empty) {
+    const today = dayKey();
+    const waiting = source.kind === 'review' ? stats.value.missed.filter((m) => !exclude.current.has(m.id)) : [];
+    const nextDue = waiting.map((m) => stats.value.cards[m.id]?.due ?? today).sort()[0];
+    const inDays = nextDue ? Math.max(1, daysBetween(today, nextDue)) : 0;
     return (
       <div class="page">
         <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/')}><IconBack /></button><h1>{title}</h1></div>
         <div class="card empty">
           <div class="big">🎉</div>
-          <h2 style={{ margin: '10px 0 6px' }}>{session.total ? 'Tout est revu !' : 'Aucune erreur à revoir'}</h2>
-          <p>{session.total ? `${session.solved} / ${session.total} réussis pendant cette révision.` : 'Les puzzles ratés en Streak ou en Tactiques apparaîtront ici.'}</p>
-          <a class="btn btn-primary" href="/streak">Lancer une streak</a>
+          <h2 style={{ margin: '10px 0 6px' }}>{session.total ? 'Révision terminée !' : waiting.length ? 'Rien à revoir aujourd’hui' : 'Aucune erreur à revoir'}</h2>
+          <p>
+            {session.total ? `${session.solved} / ${session.total} réussis pendant cette révision. ` : ''}
+            {waiting.length
+              ? `${waiting.length} position${waiting.length > 1 ? 's' : ''} en attente : prochaine révision ${inDays === 1 ? 'demain' : `dans ${inDays} jours`}. Les revoir au bon moment les ancre mieux.`
+              : session.total ? '' : 'Les puzzles ratés en Streak ou en Tactiques apparaîtront ici.'}
+          </p>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+            {waiting.length > 0 && !ahead.current && <button class="btn" onClick={() => { ahead.current = true; load(); }}>M’entraîner quand même</button>}
+            <a class="btn btn-primary" href="/streak">Lancer une streak</a>
+          </div>
         </div>
       </div>
     );
   }
 
   const color = pz.playerColor;
+  const reviewSub = () => {
+    const id = pz.puzzle?.id;
+    if (!id) return '';
+    const c = stats.value.cards[id];
+    if (!c) return 'Position acquise : retirée de ta liste';
+    if (!firstTry || hintLevel > 0) return 'Elle reviendra demain';
+    const n = daysBetween(dayKey(), c.due);
+    return n > 0 ? `Prochaine révision dans ${n} jour${n > 1 ? 's' : ''}` : 'Bien joué';
+  };
   const solvedSub = source.kind === 'review'
-    ? 'Retiré de ta liste d’erreurs'
+    ? reviewSub()
     : firstTry && hintLevel === 0 ? 'Du premier coup, sans indice' : hintLevel > 0 ? 'Indice utilisé : compté comme raté' : 'Après une erreur : compté comme raté';
 
   return (
@@ -207,7 +237,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
             extra={{
               solved: 'Résolu !', solvedSub,
               wrong: 'Pas tout à fait…', wrongSub: 'Réessaie depuis la position',
-              failed: 'Solution affichée', failedSub: 'Ce puzzle reviendra dans tes erreurs',
+              failed: 'Solution affichée', failedSub: source.kind === 'review' ? 'Elle reviendra demain' : 'Ce puzzle reviendra dans tes erreurs',
             }}
           />
           <div class="side-card only-desktop">

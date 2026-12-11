@@ -26,3 +26,4 @@ export const Check = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="
 export const Cross = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" /></svg>;
 export const Star = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="currentColor" /></svg>;
 
+export const IconBell = I('M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4');

@@ -2,6 +2,7 @@ import { resetProgress, settings, updateSettings, type BoardTheme } from '../lib
 import { canInstall, isIOS, isStandalone, promptInstall } from '../components/Install';
 import { toast } from '../components/Fx';
 import { IconDownload } from '../components/Icons';
+import { ReminderSettings } from '../components/Reminders';
 
 const BOARDS: { id: BoardTheme; name: string; l: string; d: string }[] = [
   { id: 'lunar', name: 'Lunaire', l: '#f6ead2', d: '#3b3166' },
@@ -50,6 +51,8 @@ export function Settings() {
         <Toggle k="showLegal" label="Coups possibles" desc="Points sur les cases accessibles" />
         <Toggle k="autoQueen" label="Promotion automatique en dame" desc="Ignorée dans le thème Sous-promotion" />
       </div>
+
+      <ReminderSettings />
 
       {!isStandalone() && (
         <div class="card" style={{ marginTop: '14px' }}>
