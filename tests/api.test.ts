@@ -30,7 +30,9 @@ beforeEach(() => {
 
 describe('api', () => {
   it('subscribes, then the daily job decides and cleans up dead endpoints', async () => {
+    // @ts-ignore plain JS function, no types
     const push = await import('../api/push');
+    // @ts-ignore plain JS function, no types
     const send = await import('../api/send');
     expect((await (await push.GET()).json()).publicKey).toBe(process.env.VAPID_PUBLIC_KEY);
 
