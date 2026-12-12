@@ -128,6 +128,23 @@ LOOKS.material = { color: '#d4a017', mood: 'proud', prop: () => (
     <circle cx="104" cy="82" r="7" fill="#ffc93c" {...S} stroke-width="2.4" /><path d="M104 78.5v7" stroke={O} stroke-width="2" stroke-linecap="round" /></g>
 ) };
 
+/* "Mes vieux démons": a pawn-o-naut dressed up as a little devil, horns and trident. */
+LOOKS.demons = { color: '#d6336c', mood: 'wink', hat: () => (
+  <g>
+    <path d="M45 33c-7-6-9-15-6-24 4 8 9 12 15 16z" fill="#ff4b3e" {...S} />
+    <path d="M75 33c7-6 9-15 6-24-4 8-9 12-15 16z" fill="#ff4b3e" {...S} />
+    <path d="M41 14c1 4 3 7 6 9M79 14c-1 4-3 7-6 9" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round" />
+  </g>
+), prop: () => (
+  <g>
+    <path d="M98 100V52" {...S} stroke-width="4" />
+    <path d="M87 50c0 8 5 12 11 12s11-4 11-12" fill="none" {...S} stroke-width="3.5" />
+    <path d="M87 52l-3-12 6 5zM109 52l3-12-6 5zM98 52l-4-14h8z" fill="#ffc93c" {...S} stroke-width="2.4" />
+    <path d="M30 100c-8 2-12-2-10-8 1-3 5-3 6 0" fill="none" {...S} stroke-width="3" />
+    <path d="M23 88l-6-4 7-1z" fill="#ff4b3e" {...S} stroke-width="2" />
+  </g>
+) };
+
 const DEFAULT: Look = { color: '#5aa9e6', mood: 'proud', prop: () => (
   <g fill="#ffc93c" {...S} stroke-width="2.4"><path d="M100 50l3 7 7 1-5 5 1.5 7-6.5-3.5-6.5 3.5 1.5-7-5-5 7-1z" /><path d="M112 40l1.5 3.5 3.5.5-2.5 2.5.7 3.5-3.2-1.8-3.2 1.8.7-3.5-2.5-2.5 3.5-.5z" /></g>
 ) };

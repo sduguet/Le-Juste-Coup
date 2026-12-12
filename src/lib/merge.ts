@@ -3,7 +3,7 @@
  * anything played on either side. Pure and idempotent: merge(a, merge(a, b)) == merge(a, b).
  */
 import { longestFlame, type Stats } from './store';
-import type { Card } from './srs';
+import { capMissed, type Card } from './srs';
 
 const byKey = <T>(items: T[], key: (x: T) => string) => {
   const m = new Map<string, T>();
@@ -26,9 +26,10 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
   const newer = lastAt(r) > lastAt(local) || (lastAt(r) === lastAt(local) && r.totalAttempts > local.totalAttempts) ? r : local;
 
   const mastered = { ...(r.mastered ?? {}), ...(local.mastered ?? {}) };
-  const missed = byKey([...local.missed, ...r.missed], (m) => m.id).filter((m) => !mastered[m.id]).slice(0, 60);
+  const allCards = pickPerKey(local.cards ?? {}, r.cards ?? {}, betterCard);
+  const missed = capMissed(byKey([...local.missed, ...r.missed], (m) => m.id).filter((m) => !mastered[m.id]), allCards);
   const ids = new Set(missed.map((m) => m.id));
-  const cards = Object.fromEntries(Object.entries(pickPerKey(local.cards ?? {}, r.cards ?? {}, betterCard)).filter(([id]) => ids.has(id)));
+  const cards = Object.fromEntries(Object.entries(allCards).filter(([id]) => ids.has(id)));
 
   const badges: Record<string, number> = { ...local.badges };
   for (const [k, t] of Object.entries(r.badges ?? {})) badges[k] = badges[k] ? Math.min(badges[k], t) : t;

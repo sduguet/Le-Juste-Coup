@@ -35,7 +35,7 @@ export function App() {
     view = G ? <G.Trainer key={m.id} source={{ kind: 'theme', cat: m.id }} /> : <Loading />; game = true;
     title = `${getCategory(m.id)?.name ?? 'Thème'} · ${APP_NAME}`;
   }
-  else if (match('/review', p)) { view = G ? <G.Trainer key="review" source={{ kind: 'review' }} /> : <Loading />; game = true; title = `Mes erreurs · ${APP_NAME}`; }
+  else if (match('/review', p)) { view = G ? <G.Trainer key="review" source={{ kind: 'review' }} /> : <Loading />; game = true; title = `Mes vieux démons · ${APP_NAME}`; }
   else if (match('/profile', p)) { view = <Profile />; title = `Progression · ${APP_NAME}`; }
   else if (match('/settings', p)) { view = <Settings />; title = `Réglages · ${APP_NAME}`; }
   else if (match('/about', p)) { view = <About />; title = `À propos · ${APP_NAME}`; }

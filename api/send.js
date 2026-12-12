@@ -3,7 +3,7 @@
  * reminder per device, following the rules in decide(). Protected by CRON_SECRET.
  */
 import { sendNotification, setVapidDetails } from 'web-push';
-import { configured, decide, KEY, redis, SET } from './_core.js';
+import { configured, decide, KEY, redis, SET, vapid } from './_core.js';
 export const maxDuration = 60;
 export async function GET(req) {
     const secret = process.env.CRON_SECRET;
@@ -11,8 +11,7 @@ export async function GET(req) {
         return new Response('unauthorized', { status: 401 });
     if (!configured())
         return Response.json({ error: 'not configured' }, { status: 503 });
-    const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://le-juste-coup.vercel.app';
-    setVapidDetails(process.env.VAPID_SUBJECT || site, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+    vapid(setVapidDetails);
     const ids = await redis('SMEMBERS', SET);
     const now = new Date();
     const out = { devices: ids.length, sent: 0, skipped: 0, removed: 0, failed: 0 };

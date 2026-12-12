@@ -18,11 +18,11 @@ export function Home() {
     <div class="page">
       <div class="page-head mobile-brand"><Brand /><FlameChip /></div>
       {due > 0 && (
-        <a class="due-banner deal" href="/review">
+        <a class="due-banner demon-banner deal" href="/review">
           <span class="due-count num">{due}</span>
           <span class="due-text">
-            <b>{due > 1 ? `${due} positions à revoir aujourd’hui` : '1 position à revoir aujourd’hui'}</b>
-            <small>Des puzzles que tu avais ratés · environ {Math.max(1, Math.round(due * 0.6))} min</small>
+            <b>{due > 1 ? `${due} vieux démons à affronter` : '1 vieux démon à affronter'}</b>
+            <small>Les puzzles qui t’ont battu reviennent · environ {Math.max(1, Math.round(due * 0.6))} min</small>
           </span>
           <IconChevron />
         </a>
@@ -74,11 +74,11 @@ export function Home() {
           <IconChevron />
         </a>
 
-        <a class="cren cren-sm link-card deal" style={{ '--i': 3 } as any} href="/review">
-          <div class="ico">{due > 0 && <span class="ico-badge num">{due}</span>}<Mascot theme="defensiveMove" size={54} disc={false} /></div>
+        <a class="cren cren-sm link-card demon-card deal" style={{ '--i': 3 } as any} href="/review">
+          <div class="ico">{due > 0 && <span class="ico-badge num">{due}</span>}<Mascot theme="demons" size={54} disc={false} /></div>
           <div>
-            <h3>Revoir mes erreurs</h3>
-            <p>{due ? `${due} à revoir aujourd’hui` : s.missed.length ? `${s.missed.length} en attente · rien à revoir aujourd’hui` : 'Aucune erreur en attente'}</p>
+            <h3>Mes vieux démons</h3>
+            <p>{due ? `${due} à affronter aujourd’hui` : s.missed.length ? `${s.missed.length} en sommeil · aucun ne rôde aujourd’hui` : 'Aucun démon pour l’instant'}</p>
           </div>
           <IconChevron />
         </a>

@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
       lang: 'fr',
       data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/' },
     }),
-    nav && nav.setAppBadge && typeof d.badge === 'number'
+    nav && nav.setAppBadge && typeof d.badge === 'number' && d.badge >= 0
       ? (d.badge > 0 ? nav.setAppBadge(d.badge) : nav.clearAppBadge()).catch(() => {})
       : Promise.resolve(),
   ]));

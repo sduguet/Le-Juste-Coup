@@ -21,7 +21,7 @@ describe('decide (18:30 daily reminder)', () => {
     const d = decide(base({ lastPlayed: '2026-03-01', due: ['2026-03-08', '2026-03-10', '2026-03-20'] }), NOW)!;
     expect(d.kind).toBe('daily');
     expect(d.payload.body).toContain('puzzle du jour');
-    expect(d.payload.body).toContain('2 erreurs');
+    expect(d.payload.body).toContain('2 vieux démons');
     expect(d.payload.badge).toBe(2);
   });
   it('stays silent once a puzzle is solved today', () => {

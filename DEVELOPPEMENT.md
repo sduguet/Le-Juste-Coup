@@ -4,7 +4,7 @@ Appli web (PWA) pour progresser en tactique aux échecs, construite sur les puzz
 
 - **Streak** : puzzles de plus en plus difficiles, 3 vies, pas de « passer », records et badges.
 - **Tactiques** : 34 catégories (mats, fourchette, clouage, finales…) autour de ton rating (Glicko-2).
-- **Revoir mes erreurs** : chaque puzzle raté revient en révision espacée (J+1, J+3, J+7, J+16, J+35).
+- **Mes vieux démons** : chaque puzzle raté devient un « vieux démon » qui revient en révision espacée (J+1, J+3, J+7, J+16).
 - **Progression** : rating, courbe, forces et faiblesses, salle des trophées (badges par familles, barres de progression, échiquiers à débloquer), flamme quotidienne.
 - Sans compte (données sur l'appareil), installable sur l'écran d'accueil, fonctionne hors ligne.
 
@@ -37,15 +37,15 @@ Sans GitHub : `npm i -g vercel` puis `vercel --prod` depuis ce dossier.
 
 ## Révision espacée et rappels
 
-- Chaque puzzle raté devient une carte de révision : J+1, J+3, J+7, J+16, J+35. Réussi : étape suivante ;
-  raté : retour à J+1 ; réussi à J+35 : la position est acquise et quitte la liste (`src/lib/srs.ts`).
+- Chaque puzzle raté devient une carte de révision : J+1, J+3, J+7, J+16. Réussi : étape suivante ;
+  raté : retour à J+1 ; réussi à J+16 : la position est acquise et quitte la liste (`src/lib/srs.ts`).
 - L'accueil affiche un bandeau « N positions à revoir aujourd'hui » et l'icône de l'appli installée porte un badge.
 - **Flamme quotidienne** (`flameOf` dans `src/lib/store.ts`) : jours consécutifs avec au moins un puzzle **résolu**
   (ouvrir l'appli ne suffit pas). Une journée de l'appli va de 2 h à 2 h (`dayKeyOf` dans `src/lib/srs.ts`, même règle
   côté serveur avec `appDay`). Tant que la journée n'est pas finie, la flamme d'hier reste affichée « à garder ».
 - Rappel push (`api/push.js`, `api/send.js`, `public/push-sw.js`) : **vers 18 h 30**, une fois par jour, seulement si aucun
   puzzle n'a été résolu dans la journée (« ta flamme s'éteint cette nuit » ou « ton puzzle du jour t'attend », plus le nombre
-  d'erreurs à revoir). Jamais après 21 h 30 ; la notification expire à 2 h. Après 7 jours sans ouverture : un dernier message puis silence.
+  de vieux démons à affronter). Jamais après 21 h 30 ; la notification expire à 2 h. Après 7 jours sans ouverture : un dernier message puis silence.
   `vercel.json` déclare 24 crons quotidiens (un par heure, à :30) : le plan Hobby déclenche chacun dans son heure, donc l'envoi
   part entre 18 h 30 et ~19 h 30 heure locale, quel que soit le fuseau. Pour 18 h 30 pile, il faut le plan Pro (cron à la minute)
   ou un cron externe qui appelle `/api/send` avec le `CRON_SECRET`.
@@ -60,7 +60,12 @@ Sans GitHub : `npm i -g vercel` puis `vercel --prod` depuis ce dossier.
    (par exemple `node -e "console.log(crypto.randomBytes(24).toString('base64url'))"`). Ne les commite pas.
    `VAPID_SUBJECT` est optionnel (par défaut l'URL de production).
 3. Redéploie. Les réglages de l'appli proposent alors les rappels ; sur iPhone, seulement une fois l'appli ajoutée à l'écran d'accueil (iOS 16.4+).
-4. Test manuel de l'envoi : `curl -H "Authorization: Bearer $CRON_SECRET" https://<ton-domaine>/api/send`.
+4. Vérifier la config : `https://<ton-domaine>/api/push` doit renvoyer une `publicKey` (si `null`, une variable manque).
+5. Test de bout en bout : **Réglages → Rappel quotidien → Tester → Envoyer**. Le serveur envoie tout de suite une vraie
+   notification à cet appareil (une fois par minute au plus) ; ça ne compte pas comme le rappel du jour.
+6. Test du cron : **Settings → Cron Jobs → Run** sur `/api/send`, ou
+   `curl -H "Authorization: Bearer $CRON_SECRET" https://<ton-domaine>/api/send`. La réponse (`devices`, `sent`, `skipped`…)
+   dit combien d'appareils sont inscrits ; hors 18 h 30–21 h 30, ou si le puzzle du jour est fait, tout est `skipped`.
 
 ## Compte Google et Chess.com
 

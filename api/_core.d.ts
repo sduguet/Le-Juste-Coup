@@ -81,3 +81,5 @@ export declare const configured: () => boolean;
 export declare function redis<T = any>(...cmd: (string | number)[]): Promise<T>;
 export declare const KEY: (id: string) => string;
 export declare const SET = "ljc:devs";
+/** Sets the VAPID identity on web-push. */
+export declare function vapid(setVapidDetails: (subject: string, publicKey: string, privateKey: string) => void): void;

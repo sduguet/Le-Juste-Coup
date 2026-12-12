@@ -7,7 +7,7 @@ function fakeRedis(cmd: any[]) {
   const [c, k, ...a] = cmd;
   switch (c) {
     case 'GET': return db.get(k) ?? null;
-    case 'SET': db.set(k, a[0]); return 'OK';
+    case 'SET': if (a.includes('NX') && db.has(k)) return null; db.set(k, a[0]); return 'OK';
     case 'DEL': return db.delete(k) ? 1 : 0;
     case 'SADD': { const s = db.get(k) ?? new Set(); s.add(a[0]); db.set(k, s); return 1; }
     case 'SREM': { db.get(k)?.delete(a[0]); return 1; }
@@ -44,6 +44,17 @@ describe('api', () => {
     const ok = await push.POST(new Request('http://x/api/push', { method: 'POST', body: JSON.stringify({ subscription: sub, state: { tz: 'Europe/Paris', due: ['2020-01-01'], streak: 0, streakDay: '', lastPlayed: '2020-01-01', errors: true, streakOn: true } }) }));
     expect(ok.status).toBe(200);
     expect([...db.get('ljc:devs')]).toHaveLength(1);
+
+    // test notification: really sent through web-push (FCM refuses the fake endpoint, so it reports "failed")
+    const t = await push.POST(new Request('http://x/api/push', { method: 'POST', body: JSON.stringify({ subscription: sub, state: { tz: 'Europe/Paris' }, test: true }) }));
+    const tj = await t.json();
+    expect(tj.ok).toBe(true);
+    expect(['sent', 'failed']).toContain(tj.test);
+    // at most one test a minute
+    const t2 = await (await push.POST(new Request('http://x/api/push', { method: 'POST', body: JSON.stringify({ subscription: sub, state: { tz: 'Europe/Paris' }, test: true }) }))).json();
+    expect(t2.test).toBe('wait');
+    // the test must not count as a daily reminder
+    expect(JSON.parse(db.get([...db.get('ljc:devs')][0] ? 'ljc:dev:' + [...db.get('ljc:devs')][0] : '')).meta.sent).toEqual([]);
 
     expect((await send.GET(new Request('http://x/api/send'))).status).toBe(401);
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T17:45:00Z') });

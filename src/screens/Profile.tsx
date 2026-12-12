@@ -116,7 +116,7 @@ export function Profile() {
           <div class="hist-row" key={h.id + h.at}>
             <span class={h.ok ? 'ok' : 'ko'}>{h.ok ? <Check /> : <Cross />}</span>
             <span style={{ flex: 1 }}>{TAG_LABELS[mainTheme(h.themes)] ?? 'Puzzle'}</span>
-            <span class="chip">{h.mode === 'streak' ? 'Streak' : h.mode === 'theme' ? 'Thème' : 'Révision'}</span>
+            <span class="chip">{h.mode === 'streak' ? 'Streak' : h.mode === 'theme' ? 'Thème' : 'Démons'}</span>
             <span class="num muted" style={{ width: '44px', textAlign: 'right' }}>{h.rating}</span>
           </div>
         ))}

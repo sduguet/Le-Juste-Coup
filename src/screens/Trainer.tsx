@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board } from '../components/Board';
 import { MascotPop } from '../components/MascotPop';
+import { Mascot } from '../components/Mascot';
 import { Status, useKey } from '../components/GameBits';
 import { IconBack, IconBulb, IconEye, IconNext, IconReplay } from '../components/Icons';
 import { flash } from '../components/Fx';
@@ -131,7 +132,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     return <div class="page"><div class="empty"><div class="big">🤔</div><p>Thème introuvable.</p><a class="btn" href="/themes">Retour aux thèmes</a></div></div>;
   }
 
-  const title = cat?.name ?? 'Revoir mes erreurs';
+  const title = cat?.name ?? 'Mes vieux démons';
   const rating = Math.round(stats.value.glicko.rating);
   const left = source.kind === 'review'
     ? (ahead.current ? stats.value.missed : dueReviews.value).filter((m) => !exclude.current.has(m.id)).length
@@ -146,16 +147,16 @@ export function Trainer({ source }: { source: TrainerSource }) {
       <div class="page">
         <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/')}><IconBack /></button><h1>{title}</h1></div>
         <div class="card empty">
-          <div class="big">🎉</div>
-          <h2 style={{ margin: '10px 0 6px' }}>{session.total ? 'Révision terminée !' : waiting.length ? 'Rien à revoir aujourd’hui' : 'Aucune erreur à revoir'}</h2>
+          {source.kind === 'review' ? <div class="demon-empty"><Mascot theme="demons" size={120} /></div> : <div class="big">🎉</div>}
+          <h2 style={{ margin: '10px 0 6px' }}>{session.total ? 'Démons repoussés !' : waiting.length ? 'Aucun démon ne rôde aujourd’hui' : 'Aucun vieux démon'}</h2>
           <p>
-            {session.total ? `${session.solved} / ${session.total} réussis pendant cette révision. ` : ''}
+            {session.total ? `${session.solved} / ${session.total} terrassés pendant cette session. ` : ''}
             {waiting.length
-              ? `${waiting.length} position${waiting.length > 1 ? 's' : ''} en attente : prochaine révision ${inDays === 1 ? 'demain' : `dans ${inDays} jours`}. Les revoir au bon moment les ancre mieux.`
-              : session.total ? '' : 'Les puzzles ratés en Streak ou en Tactiques apparaîtront ici.'}
+              ? `${waiting.length} démon${waiting.length > 1 ? 's' : ''} en sommeil : ${waiting.length > 1 ? 'le prochain revient' : 'il revient'} ${inDays === 1 ? 'demain' : `dans ${inDays} jours`}. Les affronter au bon moment les chasse pour de bon.`
+              : session.total ? '' : 'Les puzzles ratés en Streak ou en Tactiques deviendront tes vieux démons.'}
           </p>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {waiting.length > 0 && !ahead.current && <button class="btn" onClick={() => { ahead.current = true; load(); }}>M’entraîner quand même</button>}
+            {waiting.length > 0 && !ahead.current && <button class="btn" onClick={() => { ahead.current = true; load(); }}>Les réveiller quand même</button>}
             <a class="btn btn-primary" href="/streak">Lancer une streak</a>
           </div>
         </div>
@@ -168,10 +169,10 @@ export function Trainer({ source }: { source: TrainerSource }) {
     const id = pz.puzzle?.id;
     if (!id) return '';
     const c = stats.value.cards[id];
-    if (!c) return 'Position acquise : retirée de ta liste';
-    if (!firstTry || hintLevel > 0) return 'Elle reviendra demain';
+    if (!c) return 'Démon vaincu pour de bon : retiré de ta liste';
+    if (!firstTry || hintLevel > 0) return 'Ce démon reviendra demain';
     const n = daysBetween(dayKey(), c.due);
-    return n > 0 ? `Prochaine révision dans ${n} jour${n > 1 ? 's' : ''}` : 'Bien joué';
+    return n > 0 ? `Repoussé : il reviendra dans ${n} jour${n > 1 ? 's' : ''}` : 'Bien joué';
   };
   const solvedSub = source.kind === 'review'
     ? reviewSub()
@@ -236,7 +237,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
             extra={{
               solved: 'Résolu !', solvedSub,
               wrong: 'Pas tout à fait…', wrongSub: 'Réessaie depuis la position',
-              failed: 'Solution affichée', failedSub: source.kind === 'review' ? 'Elle reviendra demain' : 'Ce puzzle reviendra dans tes erreurs',
+              failed: 'Solution affichée', failedSub: source.kind === 'review' ? 'Ce démon reviendra demain' : 'Il rejoint tes vieux démons',
             }}
           />
           <div class="side-card only-desktop">

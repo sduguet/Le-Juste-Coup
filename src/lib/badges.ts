@@ -31,7 +31,7 @@ export const BADGE_GROUPS: { id: BadgeGroup; name: string }[] = [
   { id: 'streak', name: 'Streak de puzzles' },
   { id: 'rating', name: 'Rating tactique' },
   { id: 'volume', name: 'Puzzles résolus' },
-  { id: 'review', name: 'Révisions' },
+  { id: 'review', name: 'Vieux démons' },
   { id: 'special', name: 'Défis' },
 ];
 
@@ -62,8 +62,8 @@ export const BADGES: Record<string, BadgeDef> = {
   goal: { name: 'Objectif du jour', desc: `Jouer ${DAILY_GOAL} puzzles en une journée`, icon: '📅', group: 'volume' },
   goal7: { name: 'Assidu', desc: `Atteindre l’objectif du jour 7 fois`, icon: '🗓️', group: 'volume', progress: (s) => [Math.min(7, goalDays(s)), 7] },
   // review
-  reviewed: { name: 'Revu et maîtrisé', desc: 'Réussir un puzzle raté en révision', icon: '🔁', group: 'review' },
-  mastered10: { name: 'Mémoire d’éléphant', desc: 'Maîtriser 10 positions ratées (fin de la révision)', icon: '🐘', group: 'review', progress: (s) => [Math.min(10, Object.keys(s.mastered ?? {}).length), 10] },
+  reviewed: { name: 'Exorciste', desc: 'Terrasser un de tes vieux démons', icon: '😈', group: 'review' },
+  mastered10: { name: 'Mémoire d’éléphant', desc: 'Chasser 10 vieux démons pour de bon', icon: '🐘', group: 'review', progress: (s) => [Math.min(10, Object.keys(s.mastered ?? {}).length), 10] },
   // challenges
   explorer: { name: 'Explorateur', desc: 'Jouer 10 thèmes différents', icon: '🧭', group: 'special', progress: (s) => [Math.min(10, Object.keys(s.catProgress).length), 10] },
   explorer25: { name: 'Globe-trotteur', desc: 'Jouer 25 thèmes différents', icon: '🌍', group: 'special', progress: (s) => [Math.min(25, Object.keys(s.catProgress).length), 25] },

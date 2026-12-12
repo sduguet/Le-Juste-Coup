@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { flame, settings, stats, updateStats } from '../lib/store';
-import { disablePush, enablePush, permission, pushKey, pushSupport } from '../lib/reminders';
+import { disablePush, enablePush, permission, pushKey, pushSupport, sendTestPush } from '../lib/reminders';
 import { toast } from './Fx';
 import { IconBell, IconClose, IconShare } from './Icons';
 
@@ -64,12 +64,26 @@ export function ReminderSettings() {
     else result(await enablePush());
     setBusy(false);
   };
+  const test = async () => {
+    setBusy(true);
+    const r = await sendTestPush();
+    setBusy(false);
+    if (r === 'sent') toast({ text: 'Notification envoyée : elle doit arriver dans quelques secondes', icon: '🔔', ms: 3600 });
+    else if (r === 'wait') toast({ text: 'Une notification de test vient de partir. Réessaie dans une minute.', icon: '⏳' });
+    else toast({ text: 'Échec de l’envoi. Désactive puis réactive les rappels, puis réessaie.', icon: '⚠️', ms: 4200 });
+  };
   return (
     <div class="card" style={{ marginTop: '14px' }}>
       <div class="setting">
         <div class="s-text"><b>Rappel quotidien</b><small>{why}</small></div>
         <button class="switch" role="switch" aria-checked={s.push} aria-label="Rappels" disabled={busy || (off && !s.push)} onClick={toggle} />
       </div>
+      {s.push && !off && (
+        <div class="setting">
+          <div class="s-text"><b>Tester</b><small>Envoie tout de suite une vraie notification sur cet appareil.</small></div>
+          <button class="btn" disabled={busy} onClick={test}>Envoyer</button>
+        </div>
+      )}
     </div>
   );
 }

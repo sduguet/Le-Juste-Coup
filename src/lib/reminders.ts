@@ -62,14 +62,29 @@ async function registration() {
   return Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
 }
 
-async function post(sub: PushSubscription) {
+async function post(sub: PushSubscription, test = false) {
   const r = await fetch('/api/push', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), state: summary() }),
-    keepalive: true, // still delivered when the app is being closed
+    body: JSON.stringify({ subscription: sub.toJSON(), state: summary(), ...(test ? { test: true } : {}) }),
+    keepalive: !test, // still delivered when the app is being closed
   });
   if (!r.ok) throw new Error(`push ${r.status}`);
+  return r.json().catch(() => ({}));
+}
+
+/** Sends a real notification to this device right away, through the server (checks the whole chain). */
+export async function sendTestPush(): Promise<'sent' | 'wait' | 'failed' | 'unavailable'> {
+  if (!settings.value.push || typeof Notification === 'undefined' || Notification.permission !== 'granted') return 'unavailable';
+  try {
+    const reg = await registration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return 'unavailable';
+    const j = await post(sub, true);
+    return j.test === 'sent' || j.test === 'wait' ? j.test : 'failed';
+  } catch {
+    return 'failed';
+  }
 }
 
 /** Asks for permission (must run from a tap) and subscribes this device. */

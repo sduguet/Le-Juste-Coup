@@ -1,5 +1,9 @@
-/** /api/push — GET: public VAPID key · POST: subscribe / refresh summary · DELETE: unsubscribe. */
-import { configured, deviceId, freshMeta, KEY, appDay, parseState, parseSub, redis, SET } from './_core.js';
+/**
+ * /api/push — GET: public VAPID key · POST: subscribe / refresh summary · DELETE: unsubscribe.
+ * POST with "test": true also sends a test notification right away to that device (at most once a minute).
+ */
+import { sendNotification, setVapidDetails } from 'web-push';
+import { configured, vapid, deviceId, freshMeta, KEY, appDay, parseState, parseSub, redis, SET } from './_core.js';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 async function body(req) {
     const t = await req.text();
@@ -31,6 +35,19 @@ export async function POST(req) {
     const dev = { sub, state, meta };
     await redis('SET', KEY(id), JSON.stringify(dev), 'EX', 60 * 60 * 24 * 120);
     await redis('SADD', SET, id);
+    if (b.test === true) {
+        if (!(await redis('SET', `ljc:test:${id}`, '1', 'NX', 'EX', 60)))
+            return json({ ok: true, test: 'wait' });
+        vapid(setVapidDetails);
+        try {
+            const payload = { title: 'Le Juste Coup', body: 'Notification de test reçue : tes rappels fonctionnent 🔥', url: '/settings', tag: 'test', badge: -1 };
+            await sendNotification(sub, JSON.stringify(payload), { TTL: 600, urgency: 'high', topic: 'test' });
+            return json({ ok: true, test: 'sent' });
+        }
+        catch (e) {
+            return json({ ok: true, test: 'failed', status: e?.statusCode ?? 0 });
+        }
+    }
     return json({ ok: true });
 }
 export async function DELETE(req) {

@@ -2,7 +2,7 @@ import { signal, effect, computed } from '@preact/signals';
 import { DEFAULT_GLICKO, type Glicko } from './glicko';
 import type { Puzzle } from './puzzle-engine';
 import { setSoundEnabled } from './sound';
-import { addDays, dayKeyOf, isDue, onFail, onSuccess, type Card } from './srs';
+import { addDays, capMissed, dayKeyOf, isDue, onFail, onSuccess, type Card } from './srs';
 import { BADGES, BOARD_UNLOCK, DAILY_GOAL, earnedBadges, type BadgeContext } from './badges';
 
 export type BoardTheme = 'lunar' | 'green' | 'wood' | 'blue' | 'grey' | 'neon' | 'inferno' | 'gold';
@@ -242,8 +242,8 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
     const cards = { ...s.cards };
     let mastered = s.mastered;
     if (!ok) {
-      if (!missed.some((m) => m.id === puzzle.id)) missed = [puzzle, ...missed].slice(0, 60);
       cards[puzzle.id] = onFail(day);
+      if (!missed.some((m) => m.id === puzzle.id)) missed = capMissed([puzzle, ...missed], cards, puzzle.id);
       if (mastered[puzzle.id]) { mastered = { ...mastered }; delete mastered[puzzle.id]; }
     } else if (mode === 'review') {
       const next = onSuccess(cards[puzzle.id], day);

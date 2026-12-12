@@ -100,7 +100,7 @@ export function decide(d, now) {
     };
     let body = texts[idx](n);
     if (kind !== 'final' && dueCount > 0)
-        body += ` (+ ${dueCount} erreur${plural(dueCount, '', 's')} à revoir)`;
+        body += ` (+ ${dueCount} vieux démon${plural(dueCount, '', 's')} à affronter)`;
     // useless after the day ends (2 a.m.): don't deliver it late
     const ttl = Math.max(600, (24 * 60 + LIMITS.dayStartHour * 60 - minutes) * 60);
     return {
@@ -159,6 +159,11 @@ export async function deviceId(endpoint) {
 // ---------- storage: Upstash Redis over REST (Vercel Marketplace sets KV_REST_API_* or UPSTASH_REDIS_REST_*) ----------
 const RURL = () => process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const RTOK = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
+/** Sets the VAPID identity on web-push (passed in so this file doesn't import web-push). */
+export function vapid(setVapidDetails) {
+    const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://le-juste-coup.vercel.app';
+    setVapidDetails(process.env.VAPID_SUBJECT || site, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+}
 export const configured = () => !!(RURL() && RTOK() && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 export async function redis(...cmd) {
     const r = await fetch(RURL(), { method: 'POST', headers: { authorization: `Bearer ${RTOK()}`, 'content-type': 'application/json' }, body: JSON.stringify(cmd) });

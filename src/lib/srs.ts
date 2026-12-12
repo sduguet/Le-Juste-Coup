@@ -1,10 +1,31 @@
 /**
- * Spaced repetition for missed puzzles ("Revoir mes erreurs").
- * Fixed, growing intervals: J+1, J+3, J+7, J+16, J+35.
+ * Spaced repetition for missed puzzles ("Mes vieux démons").
+ * Fixed, growing intervals: J+1, J+3, J+7, J+16.
  * A success on a due card moves it one step further; a failure sends it back to J+1.
- * A success at the last step (J+35) means the position is mastered and leaves the list.
+ * A success at the last step (J+16) means the position is mastered and leaves the list.
+ * (A J+35 step existed before; cards saved at that step are mastered on their next success.)
  */
-export const INTERVALS = [1, 3, 7, 16, 35] as const;
+export const INTERVALS = [1, 3, 7, 16] as const;
+
+/** Most missed puzzles kept for review. */
+export const MAX_MISSED = 60;
+
+/**
+ * Keeps the review list under MAX_MISSED without silently dropping old, unmastered errors:
+ * the cards closest to mastery go first, then the least urgent (furthest due date).
+ * `keep` (the puzzle just missed) is never dropped. The order of the list is preserved.
+ */
+export function capMissed<T extends { id: string }>(list: T[], cards: Record<string, Card | undefined>, keep?: string, max = MAX_MISSED): T[] {
+  if (list.length <= max) return list;
+  const drop = new Set(
+    list
+      .filter((m) => m.id !== keep)
+      .sort((a, b) => (cards[b.id]?.step ?? 0) - (cards[a.id]?.step ?? 0) || (cards[b.id]?.due ?? '').localeCompare(cards[a.id]?.due ?? ''))
+      .slice(0, list.length - max)
+      .map((m) => m.id),
+  );
+  return list.filter((m) => !drop.has(m.id));
+}
 
 export interface Card { step: number; due: string }
 

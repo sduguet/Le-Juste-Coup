@@ -1113,3 +1113,20 @@ body:has(.no-nav)::before { opacity: .55; }
   .badge-group .badges { grid-template-columns: 1fr 1fr; gap: 10px; }
   .badge-card { padding: 10px; }
 }
+
+/* ---------- Mes vieux démons ---------- */
+.due-banner.demon-banner {
+  color: #fff4f6;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgb(255 201 60 / .28), transparent 45%),
+    linear-gradient(180deg, #ff4b6e, #c2185b 55%, #6a1b5a);
+}
+.demon-banner .due-count { background: var(--outline); color: #ff6b8a; box-shadow: 0 0 0 3px #ffb3c4; animation-name: demonPulse; }
+@keyframes demonPulse { 50% { box-shadow: 0 0 0 7px rgb(255 75 110 / .45), 0 0 18px rgb(255 75 110 / .6); } }
+.demon-banner .due-text small { opacity: .9; }
+.link-card.demon-card .ico { background: radial-gradient(circle at 50% 60%, #ff6b8a, #8e1b4f); }
+.link-card.demon-card:hover { box-shadow: 0 0 0 2px #ff4b6e, 0 0 22px rgb(255 75 110 / .35); }
+.demon-empty { display: grid; place-items: center; }
+.demon-empty svg { animation: demonFloat 3.2s ease-in-out infinite; filter: drop-shadow(0 0 14px rgb(255 75 110 / .45)); }
+@keyframes demonFloat { 50% { transform: translateY(-6px) rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .demon-empty svg, .demon-banner .due-count { animation: none; } }
