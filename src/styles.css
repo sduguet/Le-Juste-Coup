@@ -915,3 +915,67 @@ body:has(.no-nav)::before { opacity: .55; }
 }
 @media (prefers-reduced-motion: reduce) { .due-count, .remind-ico { animation: none; } }
 .switch:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ===== Account (Google / Supabase) + Chess.com ===== */
+.ellipsis { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-card { display: flex; flex-direction: column; gap: 14px; }
+.account-head { display: flex; align-items: center; gap: 14px; }
+.account-head .s-text b { display: block; font-size: 16px; font-weight: 800; }
+.account-head .s-text small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.account-ico { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--lavender); color: var(--outline); border: 2px solid var(--outline); font-size: 24px; }
+.account-ico svg { width: 26px; height: 26px; }
+.account-avatar { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--outline); box-shadow: 0 0 0 2px var(--lavender-lo); object-fit: cover; background: var(--surface-3); }
+.account-avatar.letter { display: grid; place-items: center; font: 400 22px/1 var(--font-display); color: var(--gold); }
+.account-avatar.big { width: 64px; height: 64px; font-size: 30px; }
+.sync-state { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.sync-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint, var(--muted)); }
+.sync-state.ok i { background: var(--green); box-shadow: 0 0 0 3px rgb(143 209 79 / .25); }
+.sync-state.syncing i, .sync-state.loading i { background: var(--blue); animation: syncBlink .9s ease-in-out infinite; }
+.sync-state.error { color: var(--red); } .sync-state.error i { background: var(--red); }
+.sync-state.offline i { background: var(--gold); }
+@keyframes syncBlink { 50% { opacity: .25; } }
+.account-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.account-actions .btn { flex: 1 1 auto; }
+.link-btn { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--muted); font: 600 13px/1.3 var(--font); text-decoration: underline; cursor: pointer; }
+.link-btn:hover { color: var(--text); }
+.btn-google { --c: #fff; --c2: #fff; --c-lo: #b9b2cf; --fg: #1f1f1f; text-transform: none; letter-spacing: 0; font-size: 16px; font-weight: 700; gap: 12px; align-self: stretch; }
+.cc-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.cc-input { flex: 1 1 260px; display: flex; align-items: center; min-width: 0; background: var(--bg-2, var(--surface)); border: 2.5px solid var(--border); border-radius: 10px; padding: 0 12px; transition: border-color .15s, box-shadow .15s; }
+.cc-input:focus-within { border-color: var(--lavender); box-shadow: 0 0 0 3px rgb(185 167 238 / .3); }
+.cc-input span { color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.cc-input input { flex: 1; min-width: 60px; border: 0; outline: 0; background: transparent; color: var(--text); font: 700 16px/1 var(--font); padding: 13px 0 13px 2px; }
+.cc-input:has(input[aria-invalid="true"]) { border-color: var(--red); }
+.cc-buttons { display: flex; gap: 8px; }
+.form-error { width: 100%; margin: 0; color: var(--red); font-size: 14px; font-weight: 700; }
+@media (max-width: 420px) { .cc-input span { display: none; } .cc-buttons { width: 100%; } .cc-buttons .btn { flex: 1; } }
+.cc-mini { display: flex; align-items: center; gap: 12px; }
+.cc-mini img { width: 48px; height: 48px; border-radius: 10px; border: 2.5px solid var(--outline); flex: none; object-fit: cover; }
+.cc-mini b { font-size: 16px; font-weight: 800; }
+.cc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cc-title { display: inline-block; margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: #a3161f; color: #fff; font-size: 12px; font-weight: 800; vertical-align: 2px; }
+.seed { margin-top: 14px; padding: 12px; border-radius: 10px; border: 2px dashed var(--gold-lo); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14.5px; font-weight: 600; }
+.seed span { flex: 1 1 220px; }
+.cc-cta { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; }
+.cc-cta b { display: block; font-size: 16px; font-weight: 800; }
+.cc-cta:hover { border-color: var(--lavender-lo); }
+.cc-head { display: flex; align-items: center; gap: 14px; }
+.cc-head img { width: 64px; height: 64px; border-radius: 12px; border: 3px solid var(--outline); box-shadow: 3px 3px 0 var(--hard-c); object-fit: cover; flex: none; }
+.cc-name { font: 400 20px/1.15 var(--font-display); text-transform: none; }
+.cc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 16px; }
+.cc-tile { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 10px; background: var(--surface-3); border: 2px solid var(--border); }
+:root[data-theme="light"] .cc-tile { background: var(--bg-2, #efe4cc); }
+.cc-tile small { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.cc-tile b { font: 400 26px/1.1 var(--font-display); color: var(--gold); }
+:root[data-theme="light"] .cc-tile b { color: var(--ink); }
+.cc-tile .muted { font-size: 13px; font-weight: 600; }
+.wld { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--border); margin-top: 6px; }
+.wld i { display: block; height: 100%; }
+.wld .w { background: var(--green); } .wld .d { background: var(--muted); } .wld .l { background: var(--red); }
+.wld-txt { font-size: 12px; font-weight: 700; color: var(--muted); }
+.cc-extra { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.cc-extra span { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 8px; border: 2px solid var(--border); min-width: 110px; }
+.cc-extra small { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.cc-extra b { font-size: 18px; font-weight: 800; }
+.cc-extra .mine { border-color: var(--lavender-lo); }
+.cc-foot { display: block; margin-top: 12px; font-size: 12.5px; }
+.cc-foot .link-btn { font-size: 12.5px; }

@@ -57,6 +57,23 @@ Sans GitHub : `npm i -g vercel` puis `vercel --prod` depuis ce dossier.
 3. Redéploie. Les réglages de l'appli proposent alors les rappels ; sur iPhone, seulement une fois l'appli ajoutée à l'écran d'accueil (iOS 16.4+).
 4. Test manuel de l'envoi : `curl -H "Authorization: Bearer $CRON_SECRET" https://<ton-domaine>/api/send`.
 
+## Compte Google et Chess.com
+
+- **Connexion Google facultative** (Supabase Auth, flux PKCE) dans les Réglages : la progression, le rating, les badges,
+  les erreurs à revoir et le pseudo Chess.com sont sauvegardés en ligne (`src/lib/cloud.ts`). Sans compte, tout reste local.
+- À la connexion et à chaque retour dans l'appli, la copie en ligne et celle de l'appareil sont **fusionnées** sans rien perdre
+  (`src/lib/merge.ts` : records max, badges et historiques réunis, rating le plus récent, révision la plus avancée).
+- Le client Supabase (~57 Ko gzip) n'est chargé que si le joueur se connecte.
+- Variables (`.env`, publiques par conception) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`.
+  La sécurité repose sur les règles RLS de `supabase/schema.sql` (chacun ne lit et n'écrit que sa ligne).
+- **Mise en place Supabase** : coller `supabase/schema.sql` dans SQL Editor ; Authentication → Providers → Google
+  (Client ID / Secret d'un client OAuth « Web » Google Cloud dont l'URI de redirection est
+  `https://kegilwqwvbvhaimicilh.supabase.co/auth/v1/callback`) ; Authentication → URL Configuration : Site URL = site de prod,
+  Redirect URLs = `https://<site>/**` et `http://localhost:5173/**`.
+- **Chess.com** : pseudo dans les Réglages, ratings (rapide, blitz, bullet, par jour), tactiques et Puzzle Rush dans « Ma progression ».
+  Données publiques lues par `api/chesscom.js` (cache Vercel 10 min), avec repli direct sur l'API Chess.com en local.
+  Pour un nouveau joueur, l'appli propose de partir du niveau tactique Chess.com.
+
 ## Données des puzzles
 
 Les fichiers sont déjà générés dans `public/puzzles/v1/` (~14 Mo bruts, ~5 Mo compressés) :

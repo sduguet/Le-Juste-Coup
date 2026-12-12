@@ -18,6 +18,8 @@ export interface Settings {
   push: boolean;
   remindErrors: boolean;
   remindStreak: boolean;
+  /** Chess.com username (empty when not set). */
+  chesscom: string;
 }
 
 export interface HistoryItem { id: string; rating: number; ok: boolean; mode: 'streak' | 'theme' | 'review'; at: number; themes: string[] }
@@ -40,6 +42,8 @@ export interface Stats {
   missed: Puzzle[];
   /** Review schedule of each missed puzzle, by puzzle id. */
   cards: Record<string, Card>;
+  /** Positions mastered in review (id → day), so another device's stale copy can't bring them back. */
+  mastered: Record<string, string>;
   installDismissedAt: number;
   /** Last time the reminder opt-in card was answered or dismissed. */
   pushAskedAt: number;
@@ -50,11 +54,11 @@ export const DAILY_GOAL = 10;
 
 const defaultSettings: Settings = {
   theme: 'dark', board: 'lunar', sound: true, haptics: true, autoQueen: false, coords: true, showLegal: true,
-  push: false, remindErrors: true, remindStreak: true,
+  push: false, remindErrors: true, remindStreak: true, chesscom: '',
 };
 const defaultStats = (): Stats => ({
   glicko: { ...DEFAULT_GLICKO }, ratingHistory: [], streakBest: 0, runs: [], themeStats: {}, catProgress: {},
-  history: [], days: {}, totalSolved: 0, totalAttempts: 0, badges: {}, cleanRun: 0, missed: [], cards: {}, installDismissedAt: 0, pushAskedAt: 0,
+  history: [], days: {}, totalSolved: 0, totalAttempts: 0, badges: {}, cleanRun: 0, missed: [], cards: {}, mastered: {}, installDismissedAt: 0, pushAskedAt: 0,
 });
 
 function load(): { settings: Settings; stats: Stats } {
@@ -87,6 +91,7 @@ effect(() => {
 });
 effect(() => {
   const s = settings.value;
+  if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.board = s.board;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'dark' ? '#0b0a1a' : '#f3e9d2');
@@ -105,9 +110,12 @@ export function updateStats(fn: (s: Stats) => Partial<Stats>) {
   const s = stats.value;
   stats.value = { ...s, ...fn(s) };
 }
+export const resetListeners: (() => void)[] = [];
 export function resetProgress() {
   stats.value = defaultStats();
+  for (const f of resetListeners) f();
 }
+export { defaultStats };
 
 export const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -183,13 +191,19 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
     if (keys.length > 120) for (const k of keys.slice(0, keys.length - 120)) delete days[k];
     let missed = s.missed;
     const cards = { ...s.cards };
+    let mastered = s.mastered;
     if (!ok) {
       if (!missed.some((m) => m.id === puzzle.id)) missed = [puzzle, ...missed].slice(0, 60);
       cards[puzzle.id] = onFail(day);
+      if (mastered[puzzle.id]) { mastered = { ...mastered }; delete mastered[puzzle.id]; }
     } else if (mode === 'review') {
       const next = onSuccess(cards[puzzle.id], day);
       if (next) cards[puzzle.id] = next;
-      else { missed = missed.filter((m) => m.id !== puzzle.id); delete cards[puzzle.id]; }
+      else {
+        missed = missed.filter((m) => m.id !== puzzle.id);
+        delete cards[puzzle.id];
+        mastered = Object.fromEntries([...Object.entries(mastered), [puzzle.id, day]].slice(-300));
+      }
     }
     for (const id of Object.keys(cards)) if (!missed.some((m) => m.id === id)) delete cards[id];
     const badges = { ...s.badges };
@@ -199,7 +213,7 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
     if (played >= 10) give('explorer');
     if ((s.totalSolved + (ok ? 1 : 0)) >= 100) give('hundred');
     if (days[day] === DAILY_GOAL) give('goal');
-    return { themeStats, catProgress, history, days, missed, cards, badges, totalSolved: s.totalSolved + (ok ? 1 : 0), totalAttempts: s.totalAttempts + 1 };
+    return { themeStats, catProgress, history, days, missed, cards, mastered, badges, totalSolved: s.totalSolved + (ok ? 1 : 0), totalAttempts: s.totalAttempts + 1 };
   });
   return unlocked;
 }

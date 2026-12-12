@@ -3,6 +3,7 @@ import { canInstall, isIOS, isStandalone, promptInstall } from '../components/In
 import { toast } from '../components/Fx';
 import { IconDownload } from '../components/Icons';
 import { ReminderSettings } from '../components/Reminders';
+import { AccountCard, ChessComSettings } from '../components/Account';
 
 const BOARDS: { id: BoardTheme; name: string; l: string; d: string }[] = [
   { id: 'lunar', name: 'Lunaire', l: '#f6ead2', d: '#3b3166' },
@@ -27,7 +28,9 @@ export function Settings() {
   return (
     <div class="page" style={{ maxWidth: '720px' }}>
       <div class="page-head"><h1>Réglages</h1></div>
-      <div class="card">
+      <AccountCard />
+      <ChessComSettings />
+      <div class="card" style={{ marginTop: '14px' }}>
         <div class="setting">
           <div class="s-text"><b>Apparence</b><small>Thème de l’interface</small></div>
           <div class="seg">

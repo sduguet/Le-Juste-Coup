@@ -1,6 +1,7 @@
 import { BADGES, dayStreak, stats } from '../lib/store';
 import { TAG_LABELS, MOTIF_PRIORITY, mainTheme } from '../lib/categories';
 import { Check, Cross } from '../components/Icons';
+import { ChessComProfile } from '../components/Account';
 
 function Spark({ data }: { data: number[] }) {
   if (data.length < 2) return <p class="muted" style={{ fontSize: '14px' }}>Joue quelques puzzles de thèmes pour voir ta courbe.</p>;
@@ -41,6 +42,9 @@ export function Profile() {
         <div class="kpi"><small>Résolus</small><b class="num">{s.totalSolved}</b><span>{rate} % de réussite</span></div>
         <div class="kpi"><small>Flamme</small><b class="num">{dayStreak.value} 🔥</b><span>jours d’affilée</span></div>
       </div>
+
+      <h2 class="section-title">Chess.com</h2>
+      <ChessComProfile />
 
       <h2 class="section-title">Courbe du rating</h2>
       <div class="card"><Spark data={s.ratingHistory.slice(-60).map((x) => x.r)} /></div>
