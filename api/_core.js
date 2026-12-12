@@ -4,7 +4,11 @@
  * "should this device get a notification today, and which one", and payload texts.
  * Files starting with "_" are not exposed as Vercel functions.
  */
-export const LIMITS = { perWeek: 5, ignoredSlowdown: 3, slowGapDays: 3, silentAfterDays: 7, quietFrom: 21 * 60 + 30, quietTo: 8 * 60 };
+// The reminder goes out from 18:30 (local time of the device) on days without a solved puzzle.
+// vercel.json has one daily cron per hour (Hobby fires each one somewhere within its hour), so every
+// time zone gets a run between 18:30 and 21:30; the first one at or after 18:30 sends, the others see
+// "already sent today". In practice the reminder arrives between 18:30 and about 19:30.
+export const LIMITS = { sendFrom: 18 * 60 + 30, sendUntil: 21 * 60 + 30, silentAfterDays: 7, dayStartHour: 2 };
 // ---------- dates in a given time zone ----------
 export function localParts(now, tz) {
     let f;
@@ -17,6 +21,10 @@ export function localParts(now, tz) {
     const p = Object.fromEntries(f.formatToParts(now).map((x) => [x.type, x.value]));
     return { day: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
 }
+/** Day of the app in that time zone: it turns at 2 a.m., like on the device. */
+export function appDay(now, tz) {
+    return localParts(new Date(now.getTime() - LIMITS.dayStartHour * 3600e3), tz).day;
+}
 export function addDays(day, n) {
     const [y, m, d] = day.split('-').map(Number);
     const t = new Date(Date.UTC(y, m - 1, d + n));
@@ -28,67 +36,59 @@ export function daysBetween(a, b) {
     return Math.round((Date.UTC(yb, mb - 1, db) - Date.UTC(ya, ma - 1, da)) / 864e5);
 }
 // ---------- texts (rotated) ----------
+const plural = (n, one, many) => (n > 1 ? many : one);
 const TEXTS = {
-    errors: [
-        (n) => `${n} position${n > 1 ? 's' : ''} que tu avais ratée${n > 1 ? 's' : ''} ${n > 1 ? 'sont prêtes' : 'est prête'} à être revue${n > 1 ? 's' : ''} (${Math.max(1, Math.round(n * 0.6))} min).`,
-        (n) => `C’est le bon moment pour revoir ${n > 1 ? `tes ${n} erreurs` : 'ton erreur'} : juste avant de l’oublier.`,
-        (n) => `${n > 1 ? `${n} positions t’attendent` : 'Une position t’attend'}. Rejoue-${n > 1 ? 'les' : 'la'} pour ${n > 1 ? 'les' : 'la'} graver pour de bon.`,
-        (n) => `Petite révision du jour : ${n} puzzle${n > 1 ? 's' : ''} raté${n > 1 ? 's' : ''} à retenter.`,
-        (n) => `Tes erreurs d’avant sont de retour (${n}). Cette fois, tu sais quoi jouer ?`,
-    ],
     streak: [
-        (n) => `Ta flamme de ${n} jour${n > 1 ? 's' : ''} t’attend : quelques puzzles suffisent.`,
-        (n) => `${n} jour${n > 1 ? 's' : ''} d’affilée… ce serait dommage de s’arrêter là.`,
-        (n) => `Ta série de ${n} jour${n > 1 ? 's' : ''} est en jeu ce soir.`,
-        (n) => `Un petit tour d’échiquier pour garder ta flamme (${n} j) ?`,
+        (n) => `Ta flamme de ${n} jour${plural(n, '', 's')} s’éteint cette nuit à 2 h. Un seul puzzle suffit pour la garder 🔥`,
+        (n) => `${n} jour${plural(n, '', 's')} d’affilée… Tu n’as pas encore fait ton puzzle du jour !`,
+        (n) => `Ta série de ${n} jour${plural(n, '', 's')} est en jeu ce soir : un puzzle et c’est sauvé.`,
+        (n) => `Psst… ta flamme (${n} j) attend son puzzle du jour.`,
+    ],
+    daily: [
+        () => 'Tu n’as pas encore fait ton puzzle du jour. Un seul suffit pour allumer ta flamme 🔥',
+        () => 'Ton puzzle du jour t’attend : deux minutes, et ta flamme s’allume.',
+        () => 'Pas encore de puzzle aujourd’hui ? C’est le moment d’allumer ta flamme.',
     ],
     final: [
-        () => 'Tes positions t’attendent au chaud. On ne t’écrira plus avant ton retour.',
+        () => 'Tes puzzles t’attendent au chaud. On ne t’écrira plus avant ton retour.',
     ],
 };
-const URL_OF = { errors: '/review', streak: '/streak', final: '/' };
+const URL_OF = { streak: '/streak', daily: '/', final: '/' };
 /**
  * Decides which notification (if any) a device gets now. Pure: returns the new meta too.
- * Rules: one per day at most, none if played today or during quiet hours, 5 per week max,
- * slow down after 3 ignored, one last message after 7 days without opening, then silence.
+ * Rules: from 18:30 to 21:30 local time, once a day, only if no puzzle was solved today (the day turns
+ * at 2 a.m.). After 7 days without opening the app: one last message, then silence until it's opened.
  */
 export function decide(d, now) {
     const { state, meta } = d;
-    const { day: today, minutes } = localParts(now, state.tz);
-    if (minutes >= LIMITS.quietFrom || minutes < LIMITS.quietTo)
+    const { minutes } = localParts(now, state.tz);
+    const today = appDay(now, state.tz);
+    if (state.off)
+        return null;
+    if (minutes < LIMITS.sendFrom || minutes >= LIMITS.sendUntil)
         return null;
     if (meta.sent.includes(today))
         return null;
-    if (state.lastPlayed === today)
+    if (state.lastPlayed === today || state.streakDay === today)
         return null;
-    const lastSent = meta.sent[meta.sent.length - 1];
     const dueCount = state.due.filter((x) => x <= today).length;
-    let kind = null;
+    let kind;
     let n = 0;
     const away = meta.lastOpen ? daysBetween(meta.lastOpen, today) : 0;
     if (away >= LIMITS.silentAfterDays) {
-        if (meta.final || (!dueCount && !state.streak))
+        if (meta.final)
             return null;
         kind = 'final';
     }
-    else {
-        if (meta.sent.filter((x) => daysBetween(x, today) < 7).length >= LIMITS.perWeek)
-            return null;
-        if (meta.ignored >= LIMITS.ignoredSlowdown && lastSent && daysBetween(lastSent, today) < LIMITS.slowGapDays)
-            return null;
-        if (state.errors && dueCount > 0) {
-            kind = 'errors';
-            n = dueCount;
-        }
-        else if (state.streakOn && state.streak > 0 && state.streakDay === addDays(today, -1)) {
-            kind = 'streak';
-            n = state.streak;
-        }
+    else if (state.streak > 0 && state.streakDay === addDays(today, -1)) {
+        kind = 'streak';
+        n = state.streak;
     }
-    if (!kind)
-        return null;
+    else
+        kind = 'daily';
     const texts = TEXTS[kind];
     const idx = ((meta.text[kind] ?? -1) + 1) % texts.length;
+    const lastSent = meta.sent[meta.sent.length - 1];
     // the previous reminder counts as ignored when the app wasn't opened since
     const ignoredPrev = !!lastSent && !(meta.lastOpen && meta.lastOpen >= lastSent);
     const next = {
@@ -98,10 +98,16 @@ export function decide(d, now) {
         final: meta.final || kind === 'final',
         text: { ...meta.text, [kind]: idx },
     };
+    let body = texts[idx](n);
+    if (kind !== 'final' && dueCount > 0)
+        body += ` (+ ${dueCount} erreur${plural(dueCount, '', 's')} à revoir)`;
+    // useless after the day ends (2 a.m.): don't deliver it late
+    const ttl = Math.max(600, (24 * 60 + LIMITS.dayStartHour * 60 - minutes) * 60);
     return {
         kind,
         meta: next,
-        payload: { title: 'Le Juste Coup', body: texts[idx](n), url: URL_OF[kind], tag: 'daily-reminder', badge: dueCount },
+        ttl,
+        payload: { title: 'Le Juste Coup', body, url: URL_OF[kind], tag: 'daily-reminder', badge: dueCount },
     };
 }
 // ---------- input validation ----------
@@ -141,8 +147,8 @@ export function parseState(x) {
         streak: Number.isFinite(x.streak) ? Math.max(0, Math.min(10000, Math.floor(x.streak))) : 0,
         streakDay: day(x.streakDay),
         lastPlayed: day(x.lastPlayed),
-        errors: x.errors !== false,
-        streakOn: x.streakOn !== false,
+        // devices still on the old version, with both reminder kinds switched off
+        off: x.errors === false && x.streakOn === false,
     };
 }
 export const freshMeta = () => ({ lastOpen: '', sent: [], ignored: 0, final: false, text: {} });

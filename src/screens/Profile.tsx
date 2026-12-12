@@ -1,4 +1,6 @@
-import { BADGES, dayStreak, stats } from '../lib/store';
+import { flame, flameLit, stats } from '../lib/store';
+import { BADGES, BADGE_GROUPS } from '../lib/badges';
+import { Friends } from '../components/Friends';
 import { TAG_LABELS, MOTIF_PRIORITY, mainTheme } from '../lib/categories';
 import { Check, Cross } from '../components/Icons';
 import { ChessComProfile } from '../components/Account';
@@ -40,11 +42,14 @@ export function Profile() {
         <div class="kpi"><small>Rating tactique</small><b class="num">{rating}{provisional && <small class="prov" title="Provisoire">?</small>}</b><span>{provisional ? 'Provisoire, joue des thèmes' : `± ${Math.round(s.glicko.rd * 2)}`}</span></div>
         <div class="kpi"><small>Record streak</small><b class="num">{s.streakBest}</b><span>{s.runs.length} partie{s.runs.length > 1 ? 's' : ''}</span></div>
         <div class="kpi"><small>Résolus</small><b class="num">{s.totalSolved}</b><span>{rate} % de réussite</span></div>
-        <div class="kpi"><small>Flamme</small><b class="num">{dayStreak.value} 🔥</b><span>jours d’affilée</span></div>
+        <div class="kpi" id="flame"><small>Flamme</small><b class="num">{flame.value} 🔥</b>{flameLit.value || !flame.value ? <span>record {Math.max(s.flameBest, flame.value)} j</span> : <span class="flame-wait">à garder avant 2 h</span>}</div>
       </div>
 
       <h2 class="section-title">Chess.com</h2>
       <ChessComProfile />
+
+      <h2 class="section-title">Amis</h2>
+      <Friends />
 
       <h2 class="section-title">Courbe du rating</h2>
       <div class="card"><Spark data={s.ratingHistory.slice(-60).map((x) => x.r)} /></div>
@@ -72,15 +77,37 @@ export function Profile() {
         </>}
       </div>
 
-      <h2 class="section-title">Badges</h2>
-      <div class="badges">
-        {Object.entries(BADGES).map(([id, b]) => (
-          <div key={id} class={`badge-card${s.badges[id] ? '' : ' locked'}`} title={b.desc}>
-            <div class="b-ico">{b.icon}</div>
-            <div><b>{b.name}</b><small>{b.desc}</small></div>
+      <h2 class="section-title">Trophées <span class="muted num" style={{ fontSize: '.7em' }}>{Object.keys(BADGES).filter((id) => s.badges[id]).length}/{Object.keys(BADGES).length}</span></h2>
+      {BADGE_GROUPS.map((g) => {
+        const list = Object.entries(BADGES).filter(([, b]) => b.group === g.id);
+        const got = list.filter(([id]) => s.badges[id]).length;
+        return (
+        <div key={g.id} class="badge-group">
+          <div class="badge-group-title">{g.name}<span class={`num${got === list.length ? ' full' : ''}`}>{got}/{list.length}</span></div>
+          <div class="badges">
+            {list.map(([id, b]) => {
+              const owned = !!s.badges[id];
+              const p = !owned && b.progress ? b.progress(s) : null;
+              return (
+                <div key={id} class={`badge-card${owned ? '' : ' locked'}`} title={b.desc}>
+                  <div class="b-ico">{b.icon}</div>
+                  <div class="b-body">
+                    <b>{b.name}</b><small>{b.desc}</small>
+                    {b.reward && <small class={`b-reward${owned ? ' on' : ''}`} title={owned ? 'Échiquier débloqué (Réglages)' : 'Récompense de ce badge'}>🎁 Échiquier {BOARD_LABEL[b.reward]}</small>}
+                    {p && p[0] > 0 && (
+                      <div class="b-prog">
+                        <div class="bar b-progress" aria-label={`${p[0]} sur ${p[1]}`}><i style={{ width: `${Math.max(4, (p[0] / p[1]) * 100)}%` }} /></div>
+                        <small class="num b-count">{p[0]}/{p[1]}</small>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
+        </div>
+        );
+      })}
 
       <h2 class="section-title">Historique</h2>
       <div class="card hist">
@@ -97,6 +124,8 @@ export function Profile() {
     </div>
   );
 }
+
+const BOARD_LABEL: Record<string, string> = { neon: 'Néon', inferno: 'Brasier', gold: 'Or' };
 
 function Row({ t, pct, n }: { t: string; pct: number; n: number }) {
   const color = pct >= 70 ? 'var(--green)' : pct >= 45 ? 'var(--gold)' : 'var(--red)';

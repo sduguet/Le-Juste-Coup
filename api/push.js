@@ -1,5 +1,5 @@
 /** /api/push — GET: public VAPID key · POST: subscribe / refresh summary · DELETE: unsubscribe. */
-import { configured, deviceId, freshMeta, KEY, localParts, parseState, parseSub, redis, SET } from './_core.js';
+import { configured, deviceId, freshMeta, KEY, appDay, parseState, parseSub, redis, SET } from './_core.js';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 async function body(req) {
     const t = await req.text();
@@ -27,7 +27,7 @@ export async function POST(req) {
     const prev = await redis('GET', KEY(id));
     const old = prev ? JSON.parse(prev) : null;
     // syncing means the app was opened: reset fatigue counters
-    const meta = { ...(old?.meta ?? freshMeta()), lastOpen: localParts(new Date(), state.tz).day, ignored: 0, final: false };
+    const meta = { ...(old?.meta ?? freshMeta()), lastOpen: appDay(new Date(), state.tz), ignored: 0, final: false };
     const dev = { sub, state, meta };
     await redis('SET', KEY(id), JSON.stringify(dev), 'EX', 60 * 60 * 24 * 120);
     await redis('SADD', SET, id);

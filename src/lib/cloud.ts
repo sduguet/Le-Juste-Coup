@@ -4,9 +4,11 @@
  */
 import { effect, signal } from '@preact/signals';
 import type { SupabaseClient, Session } from '@supabase/supabase-js';
-import { resetListeners, settings, stats, updateSettings } from './store';
+import { awardBadges, resetListeners, settings, stats, updateSettings } from './store';
+import { announceBadges } from '../components/Rewards';
 import { fingerprint, mergeStats } from './merge';
 import { toast } from '../components/Fx';
+import { friendsState, loadFriends, publishProfile, resetPublished } from './friends';
 
 export interface Account { id: string; name: string; email: string; avatar: string }
 export type CloudState = 'off' | 'loading' | 'syncing' | 'ok' | 'error' | 'offline';
@@ -23,7 +25,7 @@ const hasStoredSession = () => {
 };
 const returningFromGoogle = () => /[?&](code|error)=/.test(location.search);
 
-const payload = () => ({ v: 1, stats: stats.value, prefs: { chesscom: settings.value.chesscom } });
+const payload = () => ({ v: 1, stats: stats.value, prefs: { chesscom: settings.value.chesscom, friends: settings.value.friends, friendsAt: settings.value.friendsAt } });
 let lastSynced = '';
 let applying = false;
 let running: Promise<void> | null = null;
@@ -42,9 +44,15 @@ async function syncNow(): Promise<void> {
       if (error) throw error;
       const remote = (data?.data ?? null) as ReturnType<typeof payload> | null;
       const merged = mergeStats(stats.value, remote?.stats);
-      if (fingerprint(merged) !== fingerprint(stats.value)) { applying = true; stats.value = merged; applying = false; }
+      if (fingerprint(merged) !== fingerprint(stats.value)) { applying = true; stats.value = merged; applying = false; announceBadges(awardBadges()); }
       const rc = remote?.prefs?.chesscom;
       if (typeof rc === 'string' && rc && !settings.value.chesscom) { applying = true; updateSettings({ chesscom: rc }); applying = false; }
+      // friends list: the most recently edited copy wins (removals included)
+      const rf = remote?.prefs?.friends;
+      const rAt = Number(remote?.prefs?.friendsAt) || 0;
+      if (Array.isArray(rf) && (rAt > settings.value.friendsAt || (!settings.value.friendsAt && !settings.value.friends.length && rf.length))) {
+        applying = true; updateSettings({ friends: rf.filter((x): x is string => typeof x === 'string').slice(0, 30), friendsAt: rAt }); applying = false;
+      }
       const next = payload();
       const fp = fingerprint(next);
       if (!remote || fingerprint(remote) !== fp) {
@@ -53,6 +61,8 @@ async function syncNow(): Promise<void> {
       }
       lastSynced = fp;
       cloud.value = { state: 'ok', at: Date.now() };
+      await publishProfile(c, a.id);
+      if (Date.now() - friendsState.value.at > 120_000) void loadFriends(c);
     } catch (e) {
       console.warn('[cloud] sync failed', e);
       cloud.value = { ...cloud.value, state: navigator.onLine === false ? 'offline' : 'error' };
@@ -64,6 +74,20 @@ async function syncNow(): Promise<void> {
   return running;
 }
 export const syncProgress = () => syncNow();
+
+/** Reloads the friends' flames now (signed in only). */
+export async function refreshFriends() {
+  if (!account.value) return;
+  await loadFriends(await getClient());
+}
+
+const signedOut = () => {
+  account.value = null;
+  cloud.value = { state: 'off', at: 0 };
+  lastSynced = '';
+  resetPublished();
+  friendsState.value = { rows: {}, loading: false, error: null, at: 0, taken: false };
+};
 
 function toAccount(s: Session | null): Account | null {
   const u = s?.user;
@@ -81,7 +105,7 @@ async function start() {
   c.auth.onAuthStateChange((event, session) => {
     const prev = account.value?.id;
     account.value = toAccount(session);
-    if (!account.value) { cloud.value = { state: 'off', at: 0 }; lastSynced = ''; return; }
+    if (!account.value) { signedOut(); return; }
     if (event === 'SIGNED_IN' && !prev) toast({ text: `Connecté : ${account.value.name}`, icon: '☁️' });
     if (account.value.id !== prev) setTimeout(() => void syncNow(), 0);
   });
@@ -109,8 +133,7 @@ export async function signOut() {
   await syncNow();
   const c = await getClient();
   await c.auth.signOut({ scope: 'local' });
-  account.value = null;
-  cloud.value = { state: 'off', at: 0 };
+  signedOut();
   toast({ text: 'Déconnecté. Ta progression reste sur cet appareil.', icon: '👋', ms: 3200 });
 }
 
@@ -121,9 +144,9 @@ export async function deleteOnlineData() {
   const c = await getClient();
   const { error } = await c.from('progress').delete().eq('user_id', a.id);
   if (error) return false;
+  await c.from('profiles').delete().eq('user_id', a.id).then(() => {}, () => {});
   await c.auth.signOut({ scope: 'local' });
-  account.value = null;
-  cloud.value = { state: 'off', at: 0 };
+  signedOut();
   return true;
 }
 
@@ -133,9 +156,9 @@ export function initCloud() {
   // upload a few seconds after each change
   let t: ReturnType<typeof setTimeout> | undefined;
   effect(() => {
-    void stats.value; void settings.value.chesscom;
+    void stats.value; void settings.value.chesscom; void settings.value.friends; void settings.value.shareFlame;
     if (applying || !account.value) return;
-    if (fingerprint(payload()) === lastSynced) return;
+    if (fingerprint(payload()) === lastSynced) { const id = account.value.id; void getClient().then((c) => publishProfile(c, id)); return; }
     clearTimeout(t);
     t = setTimeout(() => void syncNow(), 5000);
   });

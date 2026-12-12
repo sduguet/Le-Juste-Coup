@@ -1,4 +1,6 @@
-import { resetProgress, settings, updateSettings, type BoardTheme } from '../lib/store';
+import { boardUnlocked, resetProgress, settings, stats, updateSettings, type BoardTheme } from '../lib/store';
+import { BADGES, BOARD_UNLOCK } from '../lib/badges';
+import { cloudEnabled } from '../lib/cloud';
 import { canInstall, isIOS, isStandalone, promptInstall } from '../components/Install';
 import { toast } from '../components/Fx';
 import { IconDownload } from '../components/Icons';
@@ -11,9 +13,12 @@ const BOARDS: { id: BoardTheme; name: string; l: string; d: string }[] = [
   { id: 'wood', name: 'Bois', l: '#f0d9b5', d: '#b58863' },
   { id: 'blue', name: 'Bleu', l: '#dee3e6', d: '#8ca2ad' },
   { id: 'grey', name: 'Gris', l: '#d9d9d9', d: '#9a9a9a' },
+  { id: 'neon', name: 'Néon', l: '#e6f4ff', d: '#2b9fc0' },
+  { id: 'inferno', name: 'Brasier', l: '#ffe2b8', d: '#c8431c' },
+  { id: 'gold', name: 'Or', l: '#fff3cc', d: '#b98a24' },
 ];
 
-function Toggle({ k, label, desc }: { k: 'sound' | 'haptics' | 'autoQueen' | 'coords' | 'showLegal'; label: string; desc: string }) {
+function Toggle({ k, label, desc }: { k: 'sound' | 'haptics' | 'autoQueen' | 'coords' | 'showLegal' | 'shareFlame'; label: string; desc: string }) {
   const v = settings.value[k];
   return (
     <div class="setting">
@@ -30,6 +35,11 @@ export function Settings() {
       <div class="page-head"><h1>Réglages</h1></div>
       <AccountCard />
       <ChessComSettings />
+      {cloudEnabled && (
+        <div class="card" style={{ marginTop: '14px' }}>
+          <Toggle k="shareFlame" label="Partager ma flamme avec mes amis" desc="Les joueurs connectés qui ajoutent ton pseudo Chess.com voient ta flamme, tes records et ton avatar Chess.com. Ni ton nom, ni ton e-mail, ni ta progression détaillée." />
+        </div>
+      )}
       <div class="card" style={{ marginTop: '14px' }}>
         <div class="setting">
           <div class="s-text"><b>Apparence</b><small>Thème de l’interface</small></div>
@@ -41,11 +51,18 @@ export function Settings() {
         <div class="setting">
           <div class="s-text"><b>Échiquier</b><small>{BOARDS.find((b) => b.id === s.board)?.name}</small></div>
           <div class="board-swatches">
-            {BOARDS.map((b) => (
-              <button key={b.id} class="swatch" aria-pressed={s.board === b.id} aria-label={b.name} onClick={() => updateSettings({ board: b.id })}>
-                <i style={{ background: b.l }} /><i style={{ background: b.d }} /><i style={{ background: b.d }} /><i style={{ background: b.l }} />
-              </button>
-            ))}
+            {BOARDS.map((b) => {
+              const open = boardUnlocked(b.id, stats.value);
+              const badge = BOARD_UNLOCK[b.id] ? BADGES[BOARD_UNLOCK[b.id]!] : null;
+              const label = open ? b.name : `${b.name} : à débloquer avec le badge « ${badge?.name} » (${badge?.desc})`;
+              return (
+                <button key={b.id} class={`swatch${BOARD_UNLOCK[b.id] ? ' reward' : ''}${open ? '' : ' locked'}`} aria-pressed={s.board === b.id} aria-label={label} title={label}
+                  onClick={() => (open ? updateSettings({ board: b.id }) : toast({ text: `${badge?.desc} pour débloquer l’échiquier ${b.name}`, icon: '🔒', ms: 3200 }))}>
+                  <i style={{ background: b.l }} /><i style={{ background: b.d }} /><i style={{ background: b.d }} /><i style={{ background: b.l }} />
+                  {!open && <span class="swatch-lock" aria-hidden="true">🔒</span>}
+                </button>
+              );
+            })}
           </div>
         </div>
         <Toggle k="sound" label="Sons" desc="Coups, réussites et erreurs" />

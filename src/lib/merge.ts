@@ -2,7 +2,7 @@
  * Merges two copies of the player's progress (this device and the cloud), without losing
  * anything played on either side. Pure and idempotent: merge(a, merge(a, b)) == merge(a, b).
  */
-import type { Stats } from './store';
+import { longestFlame, type Stats } from './store';
 import type { Card } from './srs';
 
 const byKey = <T>(items: T[], key: (x: T) => string) => {
@@ -34,6 +34,8 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
   for (const [k, t] of Object.entries(r.badges ?? {})) badges[k] = badges[k] ? Math.min(badges[k], t) : t;
   const days: Record<string, number> = { ...local.days };
   for (const [k, n] of Object.entries(r.days ?? {})) days[k] = Math.max(days[k] ?? 0, n);
+  const solvedDays: Record<string, number> = { ...(local.solvedDays ?? {}) };
+  for (const [k, n] of Object.entries(r.solvedDays ?? {})) solvedDays[k] = Math.max(solvedDays[k] ?? 0, n);
 
   return {
     ...local,
@@ -52,6 +54,9 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
     missed,
     cards,
     mastered,
+    solvedDays,
+    // days played on each device can join into a longer flame than either side saw
+    flameBest: Math.max(local.flameBest ?? 0, r.flameBest ?? 0, longestFlame(solvedDays)),
     // device-only fields stay local
     installDismissedAt: local.installDismissedAt,
     pushAskedAt: local.pushAskedAt,

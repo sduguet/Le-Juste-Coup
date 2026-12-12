@@ -14,7 +14,9 @@ Entraînez-vous sur les tactiques qui vous résistent, fourchettes, clouages ou 
  - Trouvez le meilleur coup : les coups de l’adversaire se jouent tout seuls.
  - En Streak, chaque erreur coûte une vie ; à la troisième, la partie s’arrête.
  - La difficulté augmente à chaque puzzle résolu.
- - Un seul « Passer » est autorisé par partie.
  - En Tactiques, un indice ou une erreur compte comme un puzzle raté et fait varier votre rating.
  - Les puzzles ratés reviennent à J+1, J+3, J+7, J+16 et J+35 : réussis à chaque fois, ils sont acquis.
- - Résolvez 10 puzzles par jour pour entretenir votre flamme.
+ - Résolvez au moins 1 puzzle par jour pour entretenir votre flamme 🔥 : un jour manqué et elle retombe à 0.
+ - La journée commence et se termine à 2 h du matin.
+ - Les badges débloquent des récompenses, comme de nouveaux échiquiers (Néon, Brasier, Or).
+ - Ajoutez vos amis par leur pseudo Chess.com pour comparer vos flammes et vos records.

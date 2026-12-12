@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { path } from '../lib/router';
 import { APP_NAME } from '../config';
 import { IconGrid, IconHome, IconSettings, IconUser } from './Icons';
+import { FlameCaption, FlameChip } from './Rewards';
 
 const NAV = [
   { href: '/', label: 'Accueil', icon: IconHome },
@@ -25,6 +26,7 @@ export function Shell({ children, game }: { children: ComponentChildren; game: b
     <div class={`shell${game ? ' no-nav' : ''}`}>
       <nav class="rail" aria-label="Navigation principale">
         <Brand />
+        <div class="rail-flame"><FlameChip /><FlameCaption /></div>
         {NAV.map((n) => (
           <a key={n.href} href={n.href} class={`nav-link${isActive(n.href, p) ? ' active' : ''}`} aria-current={isActive(n.href, p) ? 'page' : undefined}>
             <n.icon />{n.label}

@@ -11,11 +11,13 @@ import { toast } from './components/Fx';
 import { path } from './lib/router';
 import { initReminders } from './lib/reminders';
 import { initCloud } from './lib/cloud';
+import { initRewards } from './components/Rewards';
 
 render(<App />, document.getElementById('app')!);
 document.getElementById('boot')?.remove();
 initReminders();
 initCloud();
+initRewards();
 
 // Service worker (generated at build by vite-plugin-pwa) with an "update available" toast.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

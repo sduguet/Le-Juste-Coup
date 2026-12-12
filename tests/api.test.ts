@@ -46,7 +46,7 @@ describe('api', () => {
     expect([...db.get('ljc:devs')]).toHaveLength(1);
 
     expect((await send.GET(new Request('http://x/api/send'))).status).toBe(401);
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T17:00:00Z') });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T17:45:00Z') });
     const r = await send.GET(new Request('http://x/api/send', { headers: { authorization: 'Bearer s3cret' } }));
     const out = await r.json();
     console.log('send result', out);

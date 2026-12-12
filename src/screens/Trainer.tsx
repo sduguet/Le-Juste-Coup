@@ -3,10 +3,11 @@ import { Board } from '../components/Board';
 import { MascotPop } from '../components/MascotPop';
 import { Status, useKey } from '../components/GameBits';
 import { IconBack, IconBulb, IconEye, IconNext, IconReplay } from '../components/Icons';
-import { flash, toast } from '../components/Fx';
+import { flash } from '../components/Fx';
 import { usePuzzle } from '../hooks/usePuzzle';
 import { pickThemePuzzle } from '../lib/puzzles';
-import { BADGES, dayKey, dueReviews, giveBadge, recordAttempt, settings, stats, updateStats } from '../lib/store';
+import { awardBadges, dayKey, dueReviews, giveBadge, recordAttempt, settings, stats, updateStats } from '../lib/store';
+import { announceBadges } from '../components/Rewards';
 import { daysBetween } from '../lib/srs';
 import { glickoUpdate } from '../lib/glicko';
 import { markSeen, seenReady } from '../lib/seen';
@@ -50,10 +51,8 @@ export function Trainer({ source }: { source: TrainerSource }) {
       updateStats(() => ({ cleanRun: run }));
       if (run >= 20 && giveBadge('clean20')) unlocked.push('clean20');
     }
-    for (const id of unlocked) {
-      const b = BADGES[id];
-      if (b) toast({ text: `Badge débloqué : ${b.name}`, icon: b.icon, kind: 'gold', ms: 3200 });
-    }
+    for (const id of awardBadges()) if (!unlocked.includes(id)) unlocked.push(id);
+    announceBadges(unlocked);
   };
 
   const pz = usePuzzle({

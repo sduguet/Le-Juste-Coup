@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { account, cloud, cloudEnabled, deleteOnlineData, signInWithGoogle, signOut, syncProgress } from '../lib/cloud';
 import { chesscom, flag, refreshChessCom, setChessComUser, suggestedLevel, type CcRating, type ChessComData } from '../lib/chesscom';
-import { settings, stats, updateStats } from '../lib/store';
+import { awardBadges, settings, stats, updateStats } from '../lib/store';
+import { announceBadges } from './Rewards';
 import { toast } from './Fx';
 import { GoogleG, IconCloud, IconExternal, IconLogout, IconSync } from './Icons';
 
@@ -71,7 +72,7 @@ export function ChessComSettings() {
     setErr(null);
     const r = await setChessComUser(value);
     if (r) setErr(r);
-    else { setEditing(false); if (value.trim()) toast({ text: 'Profil Chess.com relié', icon: '♟️' }); }
+    else { setEditing(false); if (value.trim()) { toast({ text: 'Profil Chess.com relié', icon: '♟️' }); announceBadges(awardBadges()); } }
   };
   const d = cc.data && saved && cc.data.username.toLowerCase() === saved.toLowerCase() ? cc.data : null;
   const lvl = suggestedLevel(d);

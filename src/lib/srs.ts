@@ -8,12 +8,17 @@ export const INTERVALS = [1, 3, 7, 16, 35] as const;
 
 export interface Card { step: number; due: string }
 
-export const dayKeyOf = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** A "day" of the app starts and ends at 2 a.m. local time (late-night play still counts for the evening). */
+export const DAY_START_HOUR = 2;
+
+export const dayKeyOf = (d: Date) => {
+  const t = new Date(d.getTime() - DAY_START_HOUR * 3600e3);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+};
 
 export function addDays(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number);
-  return dayKeyOf(new Date(y, m - 1, d + n));
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
 export function daysBetween(a: string, b: string): number {

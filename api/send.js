@@ -1,5 +1,5 @@
 /**
- * /api/send — called once a day by Vercel Cron (see vercel.json). Sends at most one
+ * /api/send — called by Vercel Cron at :30 every hour of the day (24 daily crons, see vercel.json; Hobby fires each one within its hour). Sends at most one
  * reminder per device, following the rules in decide(). Protected by CRON_SECRET.
  */
 import { sendNotification, setVapidDetails } from 'web-push';
@@ -33,7 +33,7 @@ export async function GET(req) {
                 return;
             }
             try {
-                await sendNotification(dev.sub, JSON.stringify(d.payload), { TTL: 6 * 3600, urgency: 'normal', topic: 'daily-reminder' });
+                await sendNotification(dev.sub, JSON.stringify(d.payload), { TTL: d.ttl, urgency: 'normal', topic: 'daily-reminder' });
                 await redis('SET', KEY(id), JSON.stringify({ ...dev, meta: d.meta }), 'KEEPTTL');
                 out.sent++;
             }

@@ -2,10 +2,10 @@
 
 Appli web (PWA) pour progresser en tactique aux échecs, construite sur les puzzles **Lichess (CC0)**.
 
-- **Streak** : puzzles de plus en plus difficiles, 3 vies, un « passer » par partie, records et badges.
+- **Streak** : puzzles de plus en plus difficiles, 3 vies, pas de « passer », records et badges.
 - **Tactiques** : 34 catégories (mats, fourchette, clouage, finales…) autour de ton rating (Glicko-2).
 - **Revoir mes erreurs** : chaque puzzle raté revient en révision espacée (J+1, J+3, J+7, J+16, J+35).
-- **Progression** : rating, courbe, forces et faiblesses, badges, flamme quotidienne (objectif 10 puzzles).
+- **Progression** : rating, courbe, forces et faiblesses, salle des trophées (badges par familles, barres de progression, échiquiers à débloquer), flamme quotidienne.
 - Sans compte (données sur l'appareil), installable sur l'écran d'accueil, fonctionne hors ligne.
 
 ## Démarrer en local
@@ -40,10 +40,15 @@ Sans GitHub : `npm i -g vercel` puis `vercel --prod` depuis ce dossier.
 - Chaque puzzle raté devient une carte de révision : J+1, J+3, J+7, J+16, J+35. Réussi : étape suivante ;
   raté : retour à J+1 ; réussi à J+35 : la position est acquise et quitte la liste (`src/lib/srs.ts`).
 - L'accueil affiche un bandeau « N positions à revoir aujourd'hui » et l'icône de l'appli installée porte un badge.
-- Rappels push (`api/push.ts`, `api/send.ts`, `public/push-sw.js`) : une notification par jour au maximum,
-  seulement s'il y a des erreurs à revoir ou une flamme à protéger, 5 par semaine au plus, jamais entre 21 h 30 et 8 h,
-  ralentissement après 3 rappels ignorés, un dernier message après 7 jours sans ouverture puis silence.
-  Envoi groupé une fois par jour vers 18 h (heure de Paris) par Vercel Cron (`vercel.json`, compatible plan Hobby).
+- **Flamme quotidienne** (`flameOf` dans `src/lib/store.ts`) : jours consécutifs avec au moins un puzzle **résolu**
+  (ouvrir l'appli ne suffit pas). Une journée de l'appli va de 2 h à 2 h (`dayKeyOf` dans `src/lib/srs.ts`, même règle
+  côté serveur avec `appDay`). Tant que la journée n'est pas finie, la flamme d'hier reste affichée « à garder ».
+- Rappel push (`api/push.js`, `api/send.js`, `public/push-sw.js`) : **vers 18 h 30**, une fois par jour, seulement si aucun
+  puzzle n'a été résolu dans la journée (« ta flamme s'éteint cette nuit » ou « ton puzzle du jour t'attend », plus le nombre
+  d'erreurs à revoir). Jamais après 21 h 30 ; la notification expire à 2 h. Après 7 jours sans ouverture : un dernier message puis silence.
+  `vercel.json` déclare 24 crons quotidiens (un par heure, à :30) : le plan Hobby déclenche chacun dans son heure, donc l'envoi
+  part entre 18 h 30 et ~19 h 30 heure locale, quel que soit le fuseau. Pour 18 h 30 pile, il faut le plan Pro (cron à la minute)
+  ou un cron externe qui appelle `/api/send` avec le `CRON_SECRET`.
   Le serveur ne connaît que l'abonnement push, le fuseau, les dates de révision, la longueur de la flamme et le dernier jour joué.
 
 ### Activer les rappels sur Vercel
@@ -73,6 +78,14 @@ Sans GitHub : `npm i -g vercel` puis `vercel --prod` depuis ce dossier.
 - **Chess.com** : pseudo dans les Réglages, ratings (rapide, blitz, bullet, par jour), tactiques et Puzzle Rush dans « Ma progression ».
   Données publiques lues par `api/chesscom.js` (cache Vercel 10 min), avec repli direct sur l'API Chess.com en local.
   Pour un nouveau joueur, l'appli propose de partir du niveau tactique Chess.com.
+- **Amis** (`src/lib/friends.ts`, `src/components/Friends.tsx`) : l'API publique Chess.com ne donne pas la liste d'amis,
+  on les ajoute donc par pseudo Chess.com (30 au plus). Chaque joueur connecté qui a relié son pseudo publie une ligne
+  dans la table `profiles` (flamme, jour de la flamme, fin de sa journée, records, avatar), sauf s'il coupe
+  « Partager ma flamme ». Personne ne peut lister la table : les amis se lisent via la fonction `friends_lookup(names)`,
+  qui ne renvoie que ces colonnes pour les pseudos demandés. Un pseudo ne peut être relié qu'à un seul compte
+  (index unique) ; limite connue : la propriété du pseudo Chess.com n'est pas vérifiée, le premier qui le relie le garde.
+- **Badges** (`src/lib/badges.ts`) : flamme (3 à 365 jours), streak, rating fiable (1400 à 2000), volume, révisions, défis
+  (lève-tôt, oiseau de nuit, Chess.com relié…). Récompenses : échiquiers Néon (flamme 7 j), Brasier (flamme 30 j), Or (streak 30).
 
 ## Données des puzzles
 

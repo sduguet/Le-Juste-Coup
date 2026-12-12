@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board } from '../components/Board';
 import { MascotPop } from '../components/MascotPop';
 import { Hearts, Status, useCountUp, useKey } from '../components/GameBits';
-import { IconClose, IconNext, IconReplay, IconSkip, IconTarget } from '../components/Icons';
+import { IconClose, IconNext, IconReplay, IconTarget } from '../components/Icons';
 import { confetti, flash, toast } from '../components/Fx';
 import { usePuzzle } from '../hooks/usePuzzle';
 import { pickStreakPuzzle, prefetchBand } from '../lib/puzzles';
-import { BADGES, giveBadge, recordAttempt, settings, stats, streakLevel, updateStats } from '../lib/store';
+import { announceBadges } from '../components/Rewards';
+import { giveBadge, recordAttempt, settings, stats, streakLevel, updateStats } from '../lib/store';
 import { markSeen, seenReady } from '../lib/seen';
 import { mainTheme, TAG_LABELS } from '../lib/categories';
 import { play, vibrate } from '../lib/sound';
@@ -21,12 +22,6 @@ function startDifficulty() {
   return lvl ? Math.max(400, Math.min(CAP, lvl - 300)) : 800;
 }
 
-function announceBadges(ids: string[]) {
-  for (const id of ids) {
-    const b = BADGES[id];
-    if (b) toast({ text: `Badge débloqué : ${b.name}`, icon: b.icon, kind: 'gold', ms: 3200 });
-  }
-}
 
 export function StreakScreen() {
   const [runId, setRunId] = useState(1);
@@ -39,7 +34,6 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
   const [score, setScore] = useState(0);
   const [target, setTarget] = useState(startDifficulty);
   const [maxDiff, setMaxDiff] = useState(0);
-  const [skips, setSkips] = useState(1);
   const [missed, setMissed] = useState<Puzzle[]>([]);
   const [over, setOver] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -159,13 +153,6 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
     else play('gameOver');
   };
 
-  const skip = () => {
-    if (skips <= 0 || pz.phase !== 'player') return;
-    setSkips(0);
-    pz.stop();
-    toast({ text: 'Puzzle passé', icon: '⏭️', ms: 1400 });
-    load(target);
-  };
   const next = () => { if ((pz.phase === 'failed' || pz.phase === 'replay') && livesRef.current > 0) load(target); };
 
   useKey((e) => {
@@ -245,11 +232,7 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
                 <button class="btn btn-lg btn-replay" onClick={pz.replay} disabled={pz.phase === 'replay'} aria-label="Revoir la solution depuis le début" title="Revoir la solution (R)"><IconReplay /><span class="replay-label">Revoir</span></button>
                 <button class="btn btn-primary btn-lg pulse" onClick={next} autoFocus><IconNext />Puzzle suivant</button>
               </>
-            ) : (
-              <button class="btn" disabled={skips <= 0 || pz.phase !== 'player'} onClick={skip} title="Une seule fois par partie">
-                <IconSkip />Passer {skips > 0 ? '(1)' : ''}
-              </button>
-            )}
+            ) : null}
           </div>
           <div class="kbd-hint only-desktop">Une erreur coûte une vie · <kbd>R</kbd> revoir · <kbd>N</kbd> puzzle suivant</div>
         </div>

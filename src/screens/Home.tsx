@@ -1,5 +1,6 @@
-import { DAILY_GOAL, dayStreak, dueReviews, stats, todayCount, streakLevel } from '../lib/store';
+import { DAILY_GOAL, dueReviews, flame as flameSig, flameLit, stats, todayCount, streakLevel } from '../lib/store';
 import { RemindOptIn } from '../components/Reminders';
+import { FlameChip } from '../components/Rewards';
 import { IconBolt, IconChevron, IconFlame } from '../components/Icons';
 import { Brand } from '../components/Shell';
 import { Mascot } from '../components/Mascot';
@@ -9,12 +10,13 @@ export function Home() {
   const today = todayCount.value;
   const pct = Math.min(1, today / DAILY_GOAL);
   const r = 34, C = 2 * Math.PI * r;
-  const flame = dayStreak.value;
+  const flame = flameSig.value;
+  const lit = flameLit.value;
   const lvl = streakLevel.value;
   const due = dueReviews.value.length;
   return (
     <div class="page">
-      <div class="page-head mobile-brand"><Brand /></div>
+      <div class="page-head mobile-brand"><Brand /><FlameChip /></div>
       {due > 0 && (
         <a class="due-banner deal" href="/review">
           <span class="due-count num">{due}</span>
@@ -52,9 +54,14 @@ export function Home() {
           <div style={{ flex: 1 }}>
             <h3>Objectif du jour</h3>
             <p style={{ margin: '4px 0 8px', fontSize: '14.5px', fontWeight: 600 }}>
-              {pct >= 1 ? 'Objectif atteint, bravo !' : `Encore ${DAILY_GOAL - today} puzzle${DAILY_GOAL - today > 1 ? 's' : ''} pour garder ta flamme.`}
+              {!lit
+                ? flame > 0 ? 'Résous 1 puzzle avant 2 h pour garder ta flamme.' : 'Résous 1 puzzle pour allumer ta flamme.'
+                : pct >= 1 ? 'Objectif atteint, bravo !' : `Flamme sauvée ! Encore ${DAILY_GOAL - today} puzzle${DAILY_GOAL - today > 1 ? 's' : ''} pour l’objectif.`}
             </p>
-            <span class={`flame${flame > 0 ? ' lit' : ''}`}><IconFlame /><span class="num">{flame}</span><small class="muted" style={{ fontSize: '14px', fontWeight: 700, fontFamily: 'var(--font)', textTransform: 'uppercase', letterSpacing: '.06em' }}>jour{flame > 1 ? 's' : ''}</small></span>
+            <span class={`flame${flame > 0 ? ' lit' : ''}${flame > 0 && !lit ? ' waiting' : ''}`} title={lit ? 'Flamme du jour allumée' : 'Pas encore de puzzle résolu aujourd’hui'}>
+              <IconFlame /><span class="num">{flame}</span><small class="muted" style={{ fontSize: '14px', fontWeight: 700, fontFamily: 'var(--font)', textTransform: 'uppercase', letterSpacing: '.06em' }}>jour{flame > 1 ? 's' : ''}</small>
+              {flame > 0 && !lit && <small class="flame-tag">à garder aujourd’hui</small>}
+            </span>
           </div>
         </div>
 

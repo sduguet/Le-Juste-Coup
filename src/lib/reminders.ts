@@ -1,9 +1,9 @@
 /**
  * Review reminders: app-icon badge, and Web Push subscription synced with /api/push.
- * The server only receives a small summary (due review days, flame streak, last play day, time zone).
+ * The server only receives a small summary (due review days, daily flame, last day with a solved puzzle, time zone).
  */
 import { effect, signal } from '@preact/signals';
-import { DAILY_GOAL, dayKey, dayStreak, dueReviews, settings, stats, todayCount, updateSettings, updateStats } from './store';
+import { dayKey, dueReviews, flame, flameListeners, pushTurnedOff, settings, stats, updateSettings, updateStats } from './store';
 import { addDays } from './srs';
 import { navigate } from './router';
 
@@ -45,15 +45,15 @@ export function summary() {
   const s = stats.value;
   const today = dayKey();
   const due = s.missed.map((m) => s.cards[m.id]?.due ?? today).sort().slice(0, 60);
-  const met = todayCount.value >= DAILY_GOAL;
+  const lit = !!s.solvedDays[today];
+  const solved = Object.keys(s.solvedDays).sort();
   return {
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris',
     due,
-    streak: dayStreak.value,
-    streakDay: met ? today : addDays(today, -1),
-    lastPlayed: s.history[0] ? dayKey(new Date(s.history[0].at)) : '',
-    errors: settings.value.remindErrors,
-    streakOn: settings.value.remindStreak,
+    streak: flame.value,
+    streakDay: lit ? today : addDays(today, -1),
+    // the day only counts with a solved puzzle: opening the app isn't enough
+    lastPlayed: solved[solved.length - 1] ?? '',
   };
 }
 
@@ -67,6 +67,7 @@ async function post(sub: PushSubscription) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ subscription: sub.toJSON(), state: summary() }),
+    keepalive: true, // still delivered when the app is being closed
   });
   if (!r.ok) throw new Error(`push ${r.status}`);
 }
@@ -106,7 +107,9 @@ export async function disablePush() {
 }
 
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
+let dirty = false;
 async function sync() {
+  clearTimeout(syncTimer);
   if (!settings.value.push || typeof Notification === 'undefined') return;
   permission.value = Notification.permission;
   if (Notification.permission !== 'granted') { updateSettings({ push: false }); return; }
@@ -114,8 +117,9 @@ async function sync() {
     const reg = await registration();
     const sub = await reg?.pushManager.getSubscription();
     if (!sub) { updateSettings({ push: false }); return; }
+    dirty = false;
     await post(sub);
-  } catch { /* offline: next time */ }
+  } catch { dirty = true; /* offline: next time */ }
 }
 
 export function initReminders() {
@@ -130,11 +134,17 @@ export function initReminders() {
   // keep the server summary fresh: on open, then a few seconds after each change
   let first = true;
   effect(() => {
-    void stats.value; void settings.value.remindErrors; void settings.value.remindStreak;
+    void stats.value; void settings.value.push;
+    dirty = true;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(sync, first ? 1500 : 15000);
     first = false;
   });
+  // the first solved puzzle of the day must reach the server at once, or the 18:30 reminder would go out anyway
+  flameListeners.push(() => { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 800); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty) void sync(); });
+  // reminders switched off in the old per-kind settings: unsubscribe this device
+  if (pushTurnedOff) void disablePush();
   // a tapped notification asks an open window to route in-app
   navigator.serviceWorker?.addEventListener('message', (e) => {
     if (e.data?.type === 'navigate' && typeof e.data.url === 'string' && e.data.url.startsWith('/')) navigate(e.data.url);
