@@ -13,6 +13,16 @@ import { mainTheme, TAG_LABELS } from '../lib/categories';
 import { play, vibrate } from '../lib/sound';
 import { navigate } from '../lib/router';
 import type { Puzzle } from '../lib/puzzle-engine';
+import { logAttempt } from '../lib/journal';
+import { expectedScore, perfLabel, perfScore, reliable } from '../lib/perf';
+import { categoryOfMotif } from '../lib/training';
+import { getCategory } from '../lib/categories';
+
+/** Streak attempts go to the timing journal (conclave idea 2); the streak never moves the rating (idea 8). */
+function journal(p: Puzzle, ok: boolean, t: { first: number; total: number }, wrong?: string) {
+  const r = stats.value.glicko.rating;
+  logAttempt({ i: p.id, a: Math.round(Date.now() / 1000), m: 's', r: p.rating, p: Math.round(r), k: mainTheme(p.themes), o: ok ? 1 : 0, e: Math.round(expectedScore(r, p.rating) * 100) / 100, f: t.first, t: t.total, h: 0, ...(wrong ? { w: wrong } : {}) });
+}
 
 const MAX_LIVES = 3;
 const CAP = 2800;
@@ -63,6 +73,7 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
       live.current.score = ns;
       live.current.maxDiff = Math.max(live.current.maxDiff, p.rating);
       flash('green');
+      journal(p, true, pz.timing());
       const unlocked = recordAttempt({ puzzle: p, ok: true, mode: 'streak' });
       if (giveBadge('first')) unlocked.push('first');
       for (const n of [5, 10, 20, 30, 50]) if (ns === n && giveBadge(`streak${n}`)) unlocked.push(`streak${n}`);
@@ -79,8 +90,9 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
       prefetchBand(next + 60);
       after(1700, () => load(next));
     },
-    onWrong: () => {
+    onWrong: (uci) => {
       const p = pz.puzzle!;
+      journal(p, false, pz.timing(), uci);
       livesRef.current -= 1;
       setLives(livesRef.current);
       setMissed((m) => [...m, p]);
@@ -266,6 +278,16 @@ function EndModal({ score, best0, maxDiff, missed, onReplay }: { score: number; 
   const shown = useCountUp(score, Math.min(1400, 300 + score * 60));
   const record = score > best0 && score > 0;
   const themes = [...new Set(missed.map((p) => mainTheme(p.themes)))];
+  // conclave idea 12: where the run broke, how the player does on that motif, and a way to train it
+  const last = missed.at(-1);
+  const breakMotif = last ? mainTheme(last.themes) : null;
+  const breakCat = breakMotif ? categoryOfMotif(breakMotif) : undefined;
+  const perf = breakMotif ? stats.value.themePerf?.[breakMotif] : undefined;
+  const ps = perfScore(perf);
+  const ts = breakMotif ? stats.value.themeStats[breakMotif] : undefined;
+  const breakRate = reliable(perf) && ps !== null
+    ? `${perfLabel(ps)} par rapport à ton niveau sur ce motif`
+    : ts && ts.n >= 3 ? `${Math.round((ts.ws / ts.wt) * 100)} % de réussite sur ${ts.n} puzzles` : null;
   return (
     <div class="overlay" role="dialog" aria-modal="true" aria-label="Fin de la streak">
       <div class="modal">
@@ -277,7 +299,15 @@ function EndModal({ score, best0, maxDiff, missed, onReplay }: { score: number; 
           <div><b class="num">{maxDiff || '—'}</b><small>Difficulté max</small></div>
           <div><b class="num">{Math.max(best0, score)}</b><small>Record</small></div>
         </div>
-        {themes.length > 0 && (
+        {breakMotif && (
+          <div class="break-card">
+            <small>Ta série s’est arrêtée sur</small>
+            <b>{TAG_LABELS[breakMotif] ?? breakMotif}</b>
+            {breakRate && <span class="muted">{breakRate}</span>}
+            {breakCat && <button class="btn btn-blue" onClick={() => navigate(`/themes/${breakCat}`)}>S’entraîner : {getCategory(breakCat)?.name}</button>}
+          </div>
+        )}
+        {themes.length > 1 && (
           <>
             <div class="muted" style={{ fontSize: '13px', fontWeight: 600 }}>Thèmes ratés</div>
             <div class="missed-themes">{themes.map((t) => <span key={t} class="chip chip-red">{TAG_LABELS[t] ?? t}</span>)}</div>

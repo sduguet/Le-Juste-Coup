@@ -11,6 +11,7 @@ import { About } from './screens/About';
 import { useEffect } from 'preact/hooks';
 import { APP_NAME } from './config';
 import { getCategory } from './lib/categories';
+import { openingName } from './lib/opening-names';
 
 type GameMod = typeof import('./screens/game');
 const gameMod = signal<GameMod | null>(null);
@@ -31,18 +32,27 @@ export function App() {
   if (match('/', p)) view = <Home />;
   else if (match('/streak', p)) { view = G ? <G.StreakScreen /> : <Loading />; game = true; title = `Streak · ${APP_NAME}`; }
   else if (match('/themes', p)) { view = <Themes />; title = `Tactiques · ${APP_NAME}`; }
+  else if (match('/session', p)) { view = G ? <G.Trainer key="session" source={{ kind: 'session' }} /> : <Loading />; game = true; title = `Ma séance · ${APP_NAME}`; }
   else if ((m = match('/themes/:id', p))) {
-    view = G ? <G.Trainer key={m.id} source={{ kind: 'theme', cat: m.id }} /> : <Loading />; game = true;
+    view = G ? <G.Trainer key={m.id} source={{ kind: 'theme', cat: m.id, learn: new URLSearchParams(location.search).has('learn') }} /> : <Loading />; game = true;
     title = `${getCategory(m.id)?.name ?? 'Thème'} · ${APP_NAME}`;
   }
   else if (match('/review', p)) { view = G ? <G.Trainer key="review" source={{ kind: 'review' }} /> : <Loading />; game = true; title = `Mes vieux démons · ${APP_NAME}`; }
+  else if (match('/openings', p)) { view = G ? <G.OpeningsScreen /> : <Loading />; title = `Mes ouvertures · ${APP_NAME}`; }
+  else if (match('/openings/train', p)) { view = G ? <G.LineTrainer key={location.search} kind="openings" /> : <Loading />; game = true; title = `Mes ouvertures · ${APP_NAME}`; }
+  else if ((m = match('/openings/puzzles/:family', p))) {
+    view = G ? <G.Trainer key={'o' + m.family} source={{ kind: 'opening', family: m.family }} /> : <Loading />; game = true;
+    title = `${openingName(m.family)} · ${APP_NAME}`;
+  }
+  else if (match('/endgames', p)) { view = G ? <G.EndgamesScreen /> : <Loading />; title = `Finales théoriques · ${APP_NAME}`; }
+  else if (match('/endgames/train', p)) { view = G ? <G.LineTrainer key={location.search} kind="endgames" /> : <Loading />; game = true; title = `Finales théoriques · ${APP_NAME}`; }
   else if (match('/profile', p)) { view = <Profile />; title = `Progression · ${APP_NAME}`; }
   else if (match('/settings', p)) { view = <Settings />; title = `Réglages · ${APP_NAME}`; }
   else if (match('/about', p)) { view = <About />; title = `À propos · ${APP_NAME}`; }
   else view = <div class="page"><div class="empty"><div class="big">♞</div><p>Page introuvable.</p><a class="btn btn-primary" href="/">Accueil</a></div></div>;
 
   useEffect(() => { document.title = title; }, [title]);
-  useEffect(() => { if (game && !G) void loadGame().catch(() => { gameP = null; }); }, [game, G]);
+  useEffect(() => { if ((game || p.startsWith('/openings') || p.startsWith('/endgames')) && !G) void loadGame().catch(() => { gameP = null; }); }, [game, G, p]);
 
   return (
     <>

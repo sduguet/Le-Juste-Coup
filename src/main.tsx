@@ -42,3 +42,5 @@ if (import.meta.env.PROD) {
   const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000));
   idle(() => import('@vercel/analytics').then(({ inject }) => inject()).catch(() => {}));
 }
+// puzzles moved to /puzzles/v2: free the space of the old runtime cache
+if (typeof caches !== 'undefined') setTimeout(() => { void caches.delete('puzzles-v1').catch(() => {}); }, 8000);

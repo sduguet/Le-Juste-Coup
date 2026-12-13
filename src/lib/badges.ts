@@ -3,7 +3,7 @@
  * A badge is owned once its id is in stats.badges; `earned` says whether the current stats deserve it
  * (badges earned in the moment, like a streak of 20, are given by the game screens instead).
  */
-import type { BoardTheme, Settings, Stats } from './store';
+import type { BoardTheme, PlayMode, Settings, Stats } from './store';
 
 export type BadgeGroup = 'flame' | 'streak' | 'volume' | 'rating' | 'review' | 'special';
 
@@ -18,9 +18,10 @@ export interface BadgeDef {
   reward?: BoardTheme;
 }
 
+/** @deprecated the daily goal is now the daily session; kept for older call sites. */
 export const DAILY_GOAL = 10;
 
-const goalDays = (s: Stats) => Object.values(s.days).filter((n) => n >= DAILY_GOAL).length;
+const goalDays = (s: Stats) => Object.keys(s.sessionDays ?? {}).length;
 const rated = (s: Stats) => (s.glicko.rd <= 120 ? Math.round(s.glicko.rating) : 0);
 const flameP = (n: number) => (s: Stats) => [Math.min(n, s.flameBest ?? 0), n] as [number, number];
 const solvedP = (n: number) => (s: Stats) => [Math.min(n, s.totalSolved), n] as [number, number];
@@ -59,8 +60,9 @@ export const BADGES: Record<string, BadgeDef> = {
   hundred: { name: 'Centurion', desc: 'Résoudre 100 puzzles', icon: '💯', group: 'volume', progress: solvedP(100) },
   s500: { name: 'Marathonien', desc: 'Résoudre 500 puzzles', icon: '🏃', group: 'volume', progress: solvedP(500) },
   s1000: { name: 'Millénaire', desc: 'Résoudre 1000 puzzles', icon: '🏛️', group: 'volume', progress: solvedP(1000) },
-  goal: { name: 'Objectif du jour', desc: `Jouer ${DAILY_GOAL} puzzles en une journée`, icon: '📅', group: 'volume' },
-  goal7: { name: 'Assidu', desc: `Atteindre l’objectif du jour 7 fois`, icon: '🗓️', group: 'volume', progress: (s) => [Math.min(7, goalDays(s)), 7] },
+  goal: { name: 'Objectif du jour', desc: 'Terminer une séance du jour', icon: '📅', group: 'volume', progress: (s) => [Math.min(1, goalDays(s)), 1] },
+  goal7: { name: 'Assidu', desc: 'Terminer 7 séances du jour', icon: '🗓️', group: 'volume', progress: (s) => [Math.min(7, goalDays(s)), 7] },
+  goal30: { name: 'Régulier', desc: 'Terminer 30 séances du jour', icon: '📈', group: 'volume', progress: (s) => [Math.min(30, goalDays(s)), 30] },
   // review
   reviewed: { name: 'Exorciste', desc: 'Terrasser un de tes vieux démons', icon: '😈', group: 'review' },
   mastered10: { name: 'Mémoire d’éléphant', desc: 'Chasser 10 vieux démons pour de bon', icon: '🐘', group: 'review', progress: (s) => [Math.min(10, Object.keys(s.mastered ?? {}).length), 10] },
@@ -69,14 +71,13 @@ export const BADGES: Record<string, BadgeDef> = {
   explorer25: { name: 'Globe-trotteur', desc: 'Jouer 25 thèmes différents', icon: '🌍', group: 'special', progress: (s) => [Math.min(25, Object.keys(s.catProgress).length), 25] },
   clean20: { name: 'Sans indice', desc: '20 puzzles de thèmes réussis d’affilée au 1er essai', icon: '🎯', group: 'special' },
   earlyBird: { name: 'Lève-tôt', desc: 'Résoudre un puzzle entre 5 h et 8 h', icon: '🌅', group: 'special' },
-  nightOwl: { name: 'Oiseau de nuit', desc: 'Résoudre un puzzle entre minuit et 2 h', icon: '🦉', group: 'special' },
   linked: { name: 'Double vie', desc: 'Relier ton compte Chess.com', icon: '🔗', group: 'special' },
 };
 
 export interface BadgeContext {
   /** The attempt that just ended, if any. */
   ok?: boolean;
-  mode?: 'streak' | 'theme' | 'review';
+  mode?: PlayMode;
   hour?: number;
   settings?: Pick<Settings, 'chesscom'>;
 }
@@ -90,11 +91,9 @@ export function earnedBadges(s: Stats, ctx: BadgeContext = {}): string[] {
       if (cur >= target) out.push(id);
     }
   }
-  if (Object.values(s.days).some((n) => n >= DAILY_GOAL)) out.push('goal');
   if (ctx.ok && ctx.mode === 'review') out.push('reviewed');
   if (ctx.ok && ctx.hour !== undefined) {
     if (ctx.hour >= 5 && ctx.hour < 8) out.push('earlyBird');
-    if (ctx.hour >= 0 && ctx.hour < 2) out.push('nightOwl');
   }
   if (ctx.settings?.chesscom) out.push('linked');
   return out;

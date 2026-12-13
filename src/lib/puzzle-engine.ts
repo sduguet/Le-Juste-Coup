@@ -7,6 +7,10 @@ export interface Puzzle {
   moves: string[];
   rating: number;
   themes: string[];
+  /** Lichess game the puzzle comes from ("gameId/black#48"), when known. */
+  game?: string;
+  /** Lichess opening tags (family first), when known. */
+  openings?: string[];
 }
 
 export type MoveVerdict = 'correct' | 'solved' | 'wrong' | 'illegal';

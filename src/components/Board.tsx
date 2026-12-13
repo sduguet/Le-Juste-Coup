@@ -23,6 +23,8 @@ export interface BoardProps {
   autoQueen?: boolean;
   coords?: boolean;
   showLegal?: boolean;
+  /** Blind calculation: the shown position is imagined, so any move of the player's pieces is accepted (checked by the caller). */
+  freeMoves?: boolean;
   onMove: (uci: string) => void;
 }
 
@@ -137,6 +139,23 @@ export function Board(props: BoardProps) {
   const dests = useMemo(() => {
     const m = new Map<string, string[]>();
     if (!movable) return m;
+    if (props.freeMoves) {
+      const own = new Set<string>();
+      const [placement, side] = fen.split(' ');
+      placement.split('/').forEach((row, r) => {
+        let f = 0;
+        for (const ch of row) {
+          if (/\d/.test(ch)) { f += +ch; continue; }
+          if ((ch === ch.toUpperCase()) === (side === 'w')) own.add(FILES[f] + (8 - r));
+          f++;
+        }
+      });
+      const all: string[] = [];
+      for (let r = 1; r <= 8; r++) for (const f of FILES) all.push(f + r);
+      // the imagined board may still show my pieces the opponent captured: allow any target, the engine judges
+      for (const sq of own) m.set(sq, all.filter((x) => x !== sq));
+      return m;
+    }
     try {
       const c = new Chess(fen);
       for (const mv of c.moves({ verbose: true })) {
@@ -149,7 +168,7 @@ export function Board(props: BoardProps) {
       }
     } catch { /* invalid fen */ }
     return m;
-  }, [fen, movable]);
+  }, [fen, movable, props.freeMoves]);
 
   const xy = (sq: string) => {
     const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1;

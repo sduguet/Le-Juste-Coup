@@ -1,7 +1,10 @@
 import { flame, flameLit, stats } from '../lib/store';
 import { BADGES, BADGE_GROUPS } from '../lib/badges';
 import { Friends } from '../components/Friends';
-import { TAG_LABELS, MOTIF_PRIORITY, mainTheme } from '../lib/categories';
+import { TAG_LABELS, MOTIF_PRIORITY, mainTheme, categoryOfMotif } from '../lib/categories';
+import { decay, MIN_WEIGHT, perfLabel, perfScore, reliable as isReliable } from '../lib/perf';
+import { allEntries, journalRev, median, medianTime, trend30 } from '../lib/journal';
+import { navigate } from '../lib/router';
 import { Check, Cross } from '../components/Icons';
 import { ChessComProfile } from '../components/Account';
 
@@ -26,20 +29,30 @@ export function Profile() {
   const rating = Math.round(s.glicko.rating);
   const provisional = s.glicko.rd > 120;
   const rate = s.totalAttempts ? Math.round((s.totalSolved / s.totalAttempts) * 100) : 0;
-  const motifs = new Set(MOTIF_PRIORITY);
-  const themes = Object.entries(s.themeStats)
-    .filter(([t]) => motifs.has(t) && TAG_LABELS[t])
-    .map(([t, v]) => ({ t, n: v.n, pct: v.wt ? Math.round((v.ws / v.wt) * 100) : 0 }))
-    .sort((a, b) => (b.n >= 20 ? 1 : 0) - (a.n >= 20 ? 1 : 0) || b.pct - a.pct || b.n - a.n);
-  const reliable = themes.filter((x) => x.n >= 20);
-  const strong = reliable.slice(0, 5);
-  const weak = [...reliable].sort((a, b) => a.pct - b.pct).slice(0, 5);
-  const inProgress = themes.filter((x) => x.n < 20).sort((a, b) => b.n - a.n).slice(0, 8);
+  // conclave idea 9: observed − expected per motif (time-decayed, hinted attempts left out), with a 30-day trend
+  void journalRev.value;
+  const nowS = Date.now() / 1000;
+  const perf = s.themePerf ?? {};
+  const motifRows = MOTIF_PRIORITY.filter((t) => TAG_LABELS[t] && perf[t]).map((t) => ({
+    t, score: perfScore(perf[t]) ?? 0, ok: isReliable(perf[t]), w: decay(perf[t], nowS).w, trend: trend30(t), time: medianTime(t),
+  }));
+  const reliable = motifRows.filter((x) => x.ok);
+  const strong = [...reliable].filter((x) => x.score >= 0).sort((a, b) => b.score - a.score).slice(0, 5);
+  const weak = [...reliable].filter((x) => x.score < 0).sort((a, b) => a.score - b.score).slice(0, 5);
+  const inProgress = motifRows.filter((x) => !x.ok).sort((a, b) => b.w - a.w).slice(0, 8);
+  // conclave idea 2: "right but slow", motifs solved well but much slower than usual
+  const overall = medianTime();
+  const slow = overall ? reliable.filter((x) => x.score >= -0.05 && x.time && x.time > overall * 1.5).sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).slice(0, 4) : [];
+  // conclave idea 18: warm-up speed (automatismes), last 30 days vs the 30 before
+  const ent = allEntries();
+  const warm = (from: number, to: number) => median(ent.filter((e) => e.m === 'w' && e.o === 1 && e.a >= from && e.a < to).map((e) => e.t));
+  const warmNow = warm(nowS - 30 * 86400, nowS + 1);
+  const warmBefore = warm(nowS - 60 * 86400, nowS - 30 * 86400);
   return (
     <div class="page">
       <div class="page-head"><h1>Ma progression</h1></div>
       <div class="kpis">
-        <div class="kpi"><small>Rating tactique</small><b class="num">{rating}{provisional && <small class="prov" title="Provisoire">?</small>}</b><span>{provisional ? 'Provisoire, joue des thèmes' : `± ${Math.round(s.glicko.rd * 2)}`}</span></div>
+        <div class="kpi"><small>Rating tactique</small><b class="num">{rating}{provisional && <small class="prov" title="Provisoire">?</small>}</b><span>{provisional ? 'Provisoire : joue ta séance' : `± ${Math.round(s.glicko.rd * 2)}`}</span></div>
         <div class="kpi"><small>Record streak</small><b class="num">{s.streakBest}</b><span>{s.runs.length} partie{s.runs.length > 1 ? 's' : ''}</span></div>
         <div class="kpi"><small>Résolus</small><b class="num">{s.totalSolved}</b><span>{rate} % de réussite</span></div>
         <div class="kpi" id="flame"><small>Flamme</small><b class="num">{flame.value} 🔥</b>{flameLit.value || !flame.value ? <span>record {Math.max(s.flameBest, flame.value)} j</span> : <span class="flame-wait">à garder avant 2 h</span>}</div>
@@ -56,25 +69,42 @@ export function Profile() {
 
       <h2 class="section-title">Forces et faiblesses</h2>
       <div class="card">
-        {reliable.length === 0 && inProgress.length === 0 && <p class="muted" style={{ margin: 0 }}>Pas encore de données. Chaque thème s’affiche de façon fiable après 20 essais.</p>}
+        <p class="muted perf-explain">Comparé à ce que ton classement prévoit sur chaque motif : <b>+10 %</b> veut dire 10 points de réussite au-dessus de l’attendu. Les résultats récents comptent plus.</p>
+        {motifRows.length === 0 && <p class="muted" style={{ margin: 0 }}>Pas encore de données. Un motif devient fiable après une dizaine d’essais récents.</p>}
         {strong.length > 0 && <>
-          <div class="muted" style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Points forts</div>
-          {strong.map((x) => <Row key={'s' + x.t} {...x} />)}
+          <div class="perf-head">Points forts</div>
+          {strong.map((x) => <PerfRow key={'s' + x.t} {...x} />)}
         </>}
-        {weak.length > 0 && reliable.length > 5 && <>
-          <div class="muted" style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', marginTop: '14px' }}>À travailler</div>
-          {weak.map((x) => <Row key={'w' + x.t} {...x} />)}
+        {weak.length > 0 && <>
+          <div class="perf-head" style={{ marginTop: '14px' }}>À travailler <small class="muted">· touche une ligne pour t’entraîner</small></div>
+          {weak.map((x) => <PerfRow key={'w' + x.t} {...x} />)}
         </>}
         {inProgress.length > 0 && <>
-          <div class="muted" style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', marginTop: reliable.length ? '14px' : 0 }}>En cours d’évaluation</div>
+          <div class="perf-head" style={{ marginTop: reliable.length ? '14px' : 0 }}>En cours d’évaluation</div>
           {inProgress.map((x) => (
             <div class="strength-row" key={'p' + x.t}>
               <span>{TAG_LABELS[x.t]}</span>
-              <div class="bar"><i style={{ width: `${(x.n / 20) * 100}%`, background: 'var(--surface-3)' }} /></div>
-              <span class="pct muted num">{x.n}/20</span>
+              <div class="bar"><i style={{ width: `${Math.min(100, (x.w / MIN_WEIGHT) * 100)}%`, background: 'var(--surface-3)' }} /></div>
+              <span class="pct muted num">{Math.round(Math.min(100, (x.w / MIN_WEIGHT) * 100))} %</span>
             </div>
           ))}
         </>}
+      </div>
+
+      <h2 class="section-title">Vitesse</h2>
+      <div class="card speed-card">
+        <div class="kpis kpis-sm">
+          <div class="kpi"><small>Temps médian</small><b class="num">{fmtS(overall)}</b><span>puzzles réussis du 1er coup</span></div>
+          <div class="kpi"><small>Automatismes</small><b class="num">{fmtS(warmNow)}</b><span>{warmNow && warmBefore ? `${warmNow <= warmBefore ? '−' : '+'}${fmtS(Math.abs(warmNow - warmBefore))} en 30 jours` : 'échauffement des séances'}</span></div>
+        </div>
+        {slow.length > 0 && <>
+          <div class="perf-head" style={{ marginTop: '12px' }}>Juste, mais lent</div>
+          <p class="muted" style={{ margin: '2px 0 8px', fontSize: '14px' }}>Tu trouves, mais tu prends bien plus de temps que d’habitude. En partie, c’est là que la pendule fait mal.</p>
+          <div class="missed-themes" style={{ justifyContent: 'flex-start' }}>
+            {slow.map((x) => <a key={x.t} class="chip chip-gold" href={`/themes/${categoryOfMotif(x.t) ?? ''}`}>{TAG_LABELS[x.t]} · {fmtS(x.time)}</a>)}
+          </div>
+        </>}
+        {!overall && <p class="muted" style={{ margin: '10px 0 0', fontSize: '14px' }}>Tes temps s’affichent après quelques puzzles.</p>}
       </div>
 
       <h2 class="section-title">Trophées <span class="muted num" style={{ fontSize: '.7em' }}>{Object.keys(BADGES).filter((id) => s.badges[id]).length}/{Object.keys(BADGES).length}</span></h2>
@@ -116,7 +146,7 @@ export function Profile() {
           <div class="hist-row" key={h.id + h.at}>
             <span class={h.ok ? 'ok' : 'ko'}>{h.ok ? <Check /> : <Cross />}</span>
             <span style={{ flex: 1 }}>{TAG_LABELS[mainTheme(h.themes)] ?? 'Puzzle'}</span>
-            <span class="chip">{h.mode === 'streak' ? 'Streak' : h.mode === 'theme' ? 'Thème' : 'Démons'}</span>
+            <span class="chip">{MODE_LABEL[h.mode] ?? 'Puzzle'}</span>
             <span class="num muted" style={{ width: '44px', textAlign: 'right' }}>{h.rating}</span>
           </div>
         ))}
@@ -125,15 +155,24 @@ export function Profile() {
   );
 }
 
+const MODE_LABEL: Record<string, string> = { streak: 'Streak', theme: 'Thème', review: 'Démons', learn: 'Apprendre', session: 'Séance', opening: 'Ouverture', warmup: 'Échauffement' };
 const BOARD_LABEL: Record<string, string> = { neon: 'Néon', inferno: 'Brasier', gold: 'Or' };
 
-function Row({ t, pct, n }: { t: string; pct: number; n: number }) {
-  const color = pct >= 70 ? 'var(--green)' : pct >= 45 ? 'var(--gold)' : 'var(--red)';
+const fmtS = (ms: number | null | undefined) => (ms == null ? '—' : ms < 60_000 ? `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0).replace('.', ',')} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)}`);
+
+function PerfRow({ t, score, trend, time }: { t: string; score: number; trend: number | null; time: number | null }) {
+  const color = score >= 0.05 ? 'var(--green)' : score > -0.05 ? 'var(--gold)' : 'var(--red)';
+  const cat = categoryOfMotif(t);
+  const w = Math.min(50, Math.abs(score) * 100);
   return (
-    <div class="strength-row" title={`${n} essais`}>
+    <button class="strength-row perf-row" onClick={() => cat && navigate(`/themes/${cat}`)} disabled={!cat} title={cat ? 'S’entraîner sur ce motif' : undefined}>
       <span>{TAG_LABELS[t]}</span>
-      <div class="bar"><i style={{ width: `${pct}%`, background: color }} /></div>
-      <span class="pct num">{pct} %</span>
-    </div>
+      <div class="bar diverge" aria-hidden="true"><i style={{ width: `${w}%`, background: color, [score >= 0 ? 'left' : 'right']: '50%' }} /></div>
+      <span class="pct num">{perfLabel(score)}</span>
+      <span class={`trend num${trend === null ? ' none' : trend >= 0.03 ? ' up' : trend <= -0.03 ? ' down' : ''}`} title={trend === null ? 'Pas assez de données sur 90 jours' : 'Évolution sur 30 jours'}>
+        {trend === null ? '' : trend >= 0.03 ? '▲' : trend <= -0.03 ? '▼' : '='}
+      </span>
+      <span class="time muted num">{time ? fmtS(time) : ''}</span>
+    </button>
   );
 }

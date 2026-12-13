@@ -2,7 +2,7 @@
  * Merges two copies of the player's progress (this device and the cloud), without losing
  * anything played on either side. Pure and idempotent: merge(a, merge(a, b)) == merge(a, b).
  */
-import { longestFlame, type Stats } from './store';
+import { longestFlame, REST_EVERY, REST_MAX, type Stats } from './store';
 import { capMissed, type Card } from './srs';
 
 const byKey = <T>(items: T[], key: (x: T) => string) => {
@@ -38,9 +38,32 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
   const solvedDays: Record<string, number> = { ...(local.solvedDays ?? {}) };
   for (const [k, n] of Object.entries(r.solvedDays ?? {})) solvedDays[k] = Math.max(solvedDays[k] ?? 0, n);
 
+  const sessionDays: Record<string, number> = { ...(local.sessionDays ?? {}) };
+  for (const [k, n] of Object.entries(r.sessionDays ?? {})) sessionDays[k] = Math.max(sessionDays[k] ?? 0, n);
+  const restDays: Record<string, number> = { ...(local.restDays ?? {}), ...(r.restDays ?? {}) };
+  const lp = local.rep ?? { chosen: [], cards: {}, learned: {}, newByDay: {} };
+  const rp = r.rep ?? lp;
+  const newByDay: Record<string, number> = { ...lp.newByDay };
+  for (const [k, n] of Object.entries(rp.newByDay ?? {})) newByDay[k] = Math.max(newByDay[k] ?? 0, n);
+  const le = local.endgames ?? { cards: {}, learned: {} };
+  const re = r.endgames ?? le;
+
   return {
     ...local,
     glicko: newer.glicko,
+    ratedAt: Math.max(local.ratedAt ?? 0, r.ratedAt ?? 0),
+    themePerf: pickPerKey(local.themePerf ?? {}, r.themePerf ?? {}, (x, y) => x.n > y.n || (x.n === y.n && x.at > y.at)),
+    sessionDays,
+    restDays,
+    restEarned: Math.max(local.restEarned ?? 0, r.restEarned ?? 0),
+    restStock: mergeRestStock(local, r, restDays),
+    rep: {
+      chosen: newer.rep?.chosen ?? lp.chosen,
+      cards: pickPerKey(lp.cards ?? {}, rp.cards ?? {}, betterCard),
+      learned: { ...(rp.learned ?? {}), ...(lp.learned ?? {}) },
+      newByDay,
+    },
+    endgames: { cards: pickPerKey(le.cards ?? {}, re.cards ?? {}, betterCard), learned: { ...(re.learned ?? {}), ...(le.learned ?? {}) } },
     ratingHistory: byKey([...local.ratingHistory, ...r.ratingHistory], (x) => `${x.at}`).sort((a, b) => a.at - b.at).slice(-200),
     streakBest: Math.max(local.streakBest, r.streakBest ?? 0),
     runs: byKey([...local.runs, ...r.runs], (x) => `${x.at}`).sort((a, b) => a.at - b.at).slice(-50),
@@ -61,6 +84,7 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
     // device-only fields stay local
     installDismissedAt: local.installDismissedAt,
     pushAskedAt: local.pushAskedAt,
+    loginAskedAt: local.loginAskedAt ?? 0,
   };
 }
 
@@ -71,3 +95,15 @@ export const fingerprint = (s: unknown) => {
   for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) | 0;
   return `${t.length}:${h}`;
 };
+
+/**
+ * Rest days in stock after a merge: what was earned (best copy) minus the rest days spent on either device,
+ * minus what a device lost by being already full (stock capped at 2). Never synced as a raw number, so a rest
+ * day is neither lost nor counted twice.
+ */
+export function mergeRestStock(a: Partial<Stats>, b: Partial<Stats>, restDays: Record<string, number>): number {
+  const credits = (s: Partial<Stats>) => Math.floor((s.restEarned ?? 0) / REST_EVERY);
+  const lost = (s: Partial<Stats>) => Math.max(0, credits(s) - Object.keys(s.restDays ?? {}).length - (s.restStock ?? 0));
+  const earned = Math.max(credits(a), credits(b));
+  return Math.max(0, Math.min(REST_MAX, earned - Object.keys(restDays).length - Math.max(lost(a), lost(b))));
+}

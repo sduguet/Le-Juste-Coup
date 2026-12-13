@@ -4,7 +4,7 @@ import { detectMotif } from '../src/lib/motif';
 import { mascotFor } from '../src/lib/mascots';
 
 const load = (f: string) => {
-  const { t, p } = JSON.parse(fs.readFileSync(`public/puzzles/v1/s/${f}`, 'utf8'));
+  const { t, p } = JSON.parse(fs.readFileSync(`public/puzzles/v2/s/${f}`, 'utf8'));
   return p.map((r: any) => ({ id: r[0], fen: r[1], moves: r[2].split(' '), rating: r[3], themes: r[4].map((i: number) => t[i]) }));
 };
 

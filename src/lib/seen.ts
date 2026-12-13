@@ -7,7 +7,7 @@ const RECENT_MS = 30 * 864e5;
 
 let seen = new Map<string, number>();
 let loaded = false;
-const ready = get<[string, number][]>(KEY)
+const ready = (typeof indexedDB === 'undefined' ? Promise.resolve(undefined) : get<[string, number][]>(KEY))
   .then((v) => { if (v) seen = new Map([...v, ...seen]); })
   .catch(() => {})
   .finally(() => { loaded = true; });

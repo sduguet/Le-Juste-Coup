@@ -67,10 +67,12 @@ export function Status({ phase, color, goodMove, loading, error, extra }: {
   else if (phase === 'wrong') { cls = 'bad'; icon = <Cross />; title = extra?.wrong ?? 'Raté !'; sub = extra?.wrongSub ?? 'Ce n’est pas le bon coup'; }
   else if (phase === 'solution') { cls = 'bad'; icon = <Cross />; title = 'La bonne suite'; sub = 'Regarde bien la solution…'; }
   else if (phase === 'replay') { cls = 'info'; icon = <IconReplay />; title = 'Démonstration'; sub = 'Depuis la position de départ…'; }
+  else if (phase === 'redo') { cls = 'info'; icon = <IconReplay />; title = 'À toi de la rejouer'; sub = 'Rejoue la bonne suite, coup par coup'; }
+  else if (phase === 'redone') { cls = 'good'; icon = <Check />; title = 'Ligne gravée'; sub = 'Tu as rejoué toute la solution'; }
   else if (phase === 'failed') { cls = 'bad'; icon = <Cross />; title = extra?.failed ?? 'Solution affichée'; sub = extra?.failedSub ?? 'On passe au suivant ?'; }
   const showDot = !cls && !loading && !error;
   return (
-    <div class={`status ${cls}`} aria-live="polite">
+    <div class={`status ${cls}`} data-phase={phase} aria-live="polite">
       {icon ? <div class="status-ico" key={title}>{icon}</div> : showDot ? <div class={`turn-dot ${color}`} /> : <div class="turn-dot" style={{ opacity: .3 }} />}
       <div class="status-anim" key={title + sub}>
         <h3>{title}</h3>

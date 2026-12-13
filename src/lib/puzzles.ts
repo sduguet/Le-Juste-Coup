@@ -2,8 +2,8 @@ import type { Puzzle } from './puzzle-engine';
 import { isRecentlySeen, seenAt } from './seen';
 import { getCategory, mainTheme } from './categories';
 
-const BASE = '/puzzles/v1';
-type Raw = [string, string, string, number, number[]];
+const BASE = '/puzzles/v2';
+type Raw = [string, string, string, number, number[], string?, number[]?];
 interface RawFile { t: string[]; p: Raw[] }
 
 export interface Manifest {
@@ -11,6 +11,8 @@ export interface Manifest {
   bands: number[];
   chunks: Record<string, number>;
   categories: Record<string, number>;
+  /** Opening families with their own puzzle file (o/{family}.json), with counts. */
+  openings?: Record<string, number>;
 }
 
 let manifestP: Promise<Manifest> | null = null;
@@ -34,7 +36,12 @@ function loadFile(path: string): Promise<Puzzle[]> {
         if (!r.ok) throw new Error(path);
         return r.json() as Promise<RawFile>;
       })
-      .then(({ t, p: rows }) => rows.map(([id, fen, moves, rating, th]) => ({ id, fen, moves: moves.split(' '), rating, themes: th.map((i) => t[i]) })));
+      .then(({ t, p: rows }) => rows.map(([id, fen, moves, rating, th, game, op]) => {
+        const p: Puzzle = { id, fen, moves: moves.split(' '), rating, themes: th.map((i) => t[i]) };
+        if (game) p.game = game;
+        if (op?.length) p.openings = op.map((i) => t[i]);
+        return p;
+      }));
     files.set(path, p);
     p.catch(() => files.delete(path));
   }
@@ -80,10 +87,11 @@ async function bandPool(band: number, wantFresh: number): Promise<Puzzle[]> {
 }
 
 export const loadTheme = (cat: string) => loadFile(`t/${cat}.json`);
+export const loadOpeningPuzzles = (family: string) => loadFile(`o/${encodeURIComponent(family)}.json`);
 export const prefetchBand = (rating: number) => { void bandPool(rating, 6).catch(() => {}); };
 
 /** Tries each predicate on unseen puzzles first, then falls back to the least recently seen. */
-function pickFrom(pool: Puzzle[], preds: ((p: Puzzle) => boolean)[], exclude: Set<string>): Puzzle | null {
+export function pickFromPool(pool: Puzzle[], preds: ((p: Puzzle) => boolean)[], exclude: Set<string>): Puzzle | null {
   for (const ok of preds) {
     const fresh = pool.filter((p) => !exclude.has(p.id) && !isRecentlySeen(p.id) && ok(p));
     if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];
@@ -105,7 +113,7 @@ export async function pickStreakPuzzle(target: number, lastMain: string | null, 
     if (t < BAND_MIN - 100 || t > BAND_MAX + 99) continue;
     try {
       const pool = await bandPool(t, 4);
-      const p = pickFrom(pool, [
+      const p = pickFromPool(pool, [
         (x) => mainTheme(x.themes) !== lastMain && Math.abs(x.rating - target) <= 60,
         (x) => mainTheme(x.themes) !== lastMain,
         () => true,
@@ -116,11 +124,11 @@ export async function pickStreakPuzzle(target: number, lastMain: string | null, 
   throw lastErr ?? new Error('empty band');
 }
 
-/** Theme training: puzzle around the player's rating (±200, widening if needed). */
-export async function pickThemePuzzle(cat: string, rating: number, exclude: Set<string>): Promise<Puzzle> {
+/** Theme training: puzzle around a rating (±200 by default, widening if needed). */
+export async function pickThemePuzzle(cat: string, rating: number, exclude: Set<string>, widths = [200, 350, 600, 5000]): Promise<Puzzle> {
   if (!getCategory(cat)) throw new Error('unknown category');
   const pool = await loadTheme(cat);
-  const p = pickFrom(pool, [200, 350, 600, 5000].map((w) => (x: Puzzle) => Math.abs(x.rating - rating) <= w), exclude);
+  const p = pickFromPool(pool, widths.map((w) => (x: Puzzle) => Math.abs(x.rating - rating) <= w), exclude);
   if (!p) throw new Error('empty theme');
   return p;
 }

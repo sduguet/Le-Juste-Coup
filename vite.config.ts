@@ -36,10 +36,16 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,webp,png,woff2}'],
         globIgnores: ['**/puzzles/**', '**/icon-512.png', '**/maskable-512.png', 'push-sw.js'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/puzzles\//, /^\/_vercel\//, /^\/api\//],
+        navigateFallbackDenylist: [/^\/puzzles\//, /^\/data\//, /^\/_vercel\//, /^\/api\//],
         importScripts: ['/push-sw.js'],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            // openings and endgames (small JSON, conclave ideas 21 and 22): available offline once opened
+            urlPattern: ({ url }) => url.pathname.startsWith('/data/'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'ljc-data', expiration: { maxEntries: 40 }, cacheableResponse: { statuses: [200] } },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/puzzles/') && url.pathname.endsWith('manifest.json'),
             handler: 'StaleWhileRevalidate',
@@ -49,8 +55,8 @@ export default defineConfig({
             urlPattern: ({ url }) => url.pathname.startsWith('/puzzles/'),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'puzzles-v1',
-              expiration: { maxEntries: 80, purgeOnQuotaError: true },
+              cacheName: 'puzzles-v2',
+              expiration: { maxEntries: 140, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [200] },
             },
           },

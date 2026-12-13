@@ -6,6 +6,8 @@ export interface Category {
   tags: string[];
   icon: string; // piece glyph used on the card
   desc: string;
+  /** Mixed motifs: the puzzle's motif stays hidden until it's over (like in a game). */
+  hidden?: boolean;
 }
 
 export const FAMILIES: { id: Category['family']; name: string }[] = [
@@ -41,6 +43,8 @@ export const CATEGORIES: Category[] = [
   { id: 'clearance', name: 'Dégagement', family: 'tactics', tags: ['clearance'], icon: 'wR', desc: 'Libérer une case ou une ligne.' },
   { id: 'quietMove', name: 'Coup tranquille', family: 'tactics', tags: ['quietMove'], icon: 'wK', desc: 'Ni échec ni prise, mais décisif.' },
   { id: 'zugzwang', name: 'Zugzwang', family: 'tactics', tags: ['zugzwang'], icon: 'wK', desc: "L'adversaire doit jouer… et perdre." },
+  { id: 'defense', name: 'Défense', family: 'tactics', tags: ['defensiveMove', 'quietMove', 'intermezzo'], icon: 'wK', desc: 'Que menace-t-il ? Parer avant d’attaquer.', hidden: true },
+  { id: 'calc', name: 'Calcul (4 coups et +)', family: 'tactics', tags: ['veryLong'], icon: 'wQ', desc: 'Visualise toute la ligne avant de jouer.', hidden: true },
   { id: 'defensiveMove', name: 'Coup défensif', family: 'tactics', tags: ['defensiveMove'], icon: 'wK', desc: 'Parer la menace avec précision.' },
 
   { id: 'promotion', name: 'Promotion', family: 'endgames', tags: ['promotion'], icon: 'wP', desc: 'Mener un pion à dame.' },
@@ -86,3 +90,8 @@ export function mainTheme(themes: string[]): string {
 }
 
 export const getCategory = (id: string) => CATEGORIES.find((c) => c.id === id);
+
+/** Category whose tags contain this motif (for twins, mix and the end-of-streak button). */
+export function categoryOfMotif(motif: string): string | undefined {
+  return CATEGORIES.find((c) => !c.hidden && c.tags.includes(motif))?.id;
+}

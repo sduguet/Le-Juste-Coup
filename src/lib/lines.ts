@@ -1,0 +1,202 @@
+/**
+ * Lines to learn by heart, reviewed node by node (conclave ideas 21 and 22).
+ * A "node" is a position of the line where it is my move: it has its own card on the same ladder as the
+ * demons (1, 3, 7, 16, 35, 90 days). An error only sends that node back, the rest of the line keeps its rhythm.
+ * Openings: lines of my repertoire (learned 6 moves first, extended once known). Endgames: reference positions.
+ */
+import { Chess } from 'chess.js';
+import { dayKey, stats, updateStats } from './store';
+import { addDays, newCard, schedule, type Card, type Grade } from './srs';
+
+export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+/** At most 3 new lines (or extensions) a day. */
+export const NEW_PER_DAY = 3;
+/** Once every node of the first part reached this rung (J+7), the line grows to its full length. */
+export const EXTEND_STEP = 2;
+
+export interface OpeningIndexItem { id: string; name: string; color: 'w' | 'b'; family: string; lines: number; desc: string }
+export interface OpeningLine { id: string; name: string; eco: string; moves: string[]; base: number; share: number; ideas: string[] }
+export interface OpeningFile { id: string; name: string; color: 'w' | 'b'; family: string; ideas: string[]; lines: OpeningLine[] }
+export interface EndgamePos { id: string; name: string; group: string; goal: 'win' | 'draw'; fen: string; color: 'w' | 'b'; moves: string[]; alts: Record<string, string[]>; ideas: string[] }
+
+export type LineKind = 'openings' | 'endgames';
+
+/** One line to play: where it starts, my side, the moves, how far it is learned. */
+export interface Drill {
+  kind: LineKind;
+  id: string;
+  /** Opening id (openings) or position id (endgames). */
+  group: string;
+  title: string;
+  sub: string;
+  fen: string;
+  color: 'w' | 'b';
+  moves: string[];
+  /** Plies played in this drill (base part, or full line once extended). */
+  upTo: number;
+  /** First ply that is new (an extension starts after the base). */
+  from: number;
+  ideas: string[];
+  /** Other moves that are also right (endgames), by ply: uci list. */
+  alts?: Record<string, string[]>;
+  family?: string;
+  goal?: 'win' | 'draw';
+}
+
+const cache = new Map<string, Promise<any>>();
+function getJson<T>(url: string): Promise<T> {
+  if (!cache.has(url)) {
+    const p = fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    p.catch(() => cache.delete(url));
+    cache.set(url, p);
+  }
+  return cache.get(url)!;
+}
+export const loadOpeningIndex = () => getJson<OpeningIndexItem[]>('/data/openings/index.json');
+export const loadOpening = (id: string) => getJson<OpeningFile>(`/data/openings/${id}.json`);
+export const loadEndgames = () => getJson<{ positions: EndgamePos[] }>('/data/endgames.json').then((d) => d.positions);
+
+/* ---------- cards ---------- */
+
+export const nodeKey = (d: Pick<Drill, 'kind' | 'group' | 'moves' | 'id'>, ply: number) =>
+  d.kind === 'openings' ? `${d.group}|${d.moves.slice(0, ply).join(' ')}` : `${d.id}|${ply}`;
+
+const turnOf = (fen: string) => (fen.split(' ')[1] === 'b' ? 'b' : 'w');
+/** Plies of the drill where it is my move. */
+export function myPlies(d: Pick<Drill, 'fen' | 'color'>, upTo: number, from = 0): number[] {
+  const first = turnOf(d.fen) === d.color ? 0 : 1;
+  const out: number[] = [];
+  for (let i = first; i < upTo; i += 2) if (i >= from) out.push(i);
+  return out;
+}
+
+const box = (kind: LineKind) => (kind === 'openings' ? stats.value.rep : stats.value.endgames);
+export const cardsOf = (kind: LineKind): Record<string, Card> => box(kind)?.cards ?? {};
+export const learnedOf = (kind: LineKind): Record<string, string> => box(kind)?.learned ?? {};
+
+export function newToday(): number {
+  return stats.value.rep?.newByDay?.[dayKey()] ?? 0;
+}
+
+function patchBox(kind: LineKind, f: (b: { cards: Record<string, Card>; learned: Record<string, string> }) => void) {
+  updateStats((s) => {
+    if (kind === 'openings') {
+      const rep = { ...s.rep, cards: { ...s.rep.cards }, learned: { ...s.rep.learned }, newByDay: { ...s.rep.newByDay } };
+      f(rep);
+      return { rep };
+    }
+    const eg = { ...s.endgames, cards: { ...s.endgames.cards }, learned: { ...s.endgames.learned } };
+    f(eg);
+    return { endgames: eg };
+  });
+}
+
+/** Grades one node of a review. Not due yet: only an error moves it (back down the ladder). */
+export function gradeNode(d: Drill, ply: number, grade: Grade) {
+  const k = nodeKey(d, ply);
+  const t = dayKey();
+  patchBox(d.kind, (b) => {
+    const c = b.cards[k];
+    if (!c) { b.cards[k] = grade === 'fail' ? schedule(undefined, 'fail', t)! : newCard(t); return; }
+    if (grade !== 'fail' && c.due > t) return;
+    // a node that reaches the end of the ladder stays known: it comes back every 90 days
+    b.cards[k] = schedule(c, grade, t) ?? { step: c.step, due: addDays(t, 90), lapses: c.lapses };
+  });
+}
+
+/** A line (or its extension) has just been learned: its new nodes get a card, back tomorrow. */
+export function markLearned(d: Drill, errors: Set<number>) {
+  const t = dayKey();
+  patchBox(d.kind, (b) => {
+    for (const ply of myPlies(d, d.upTo, d.from)) {
+      const k = nodeKey(d, ply);
+      if (errors.has(ply)) b.cards[k] = schedule(b.cards[k], 'fail', t)!;
+      else if (!b.cards[k]) b.cards[k] = newCard(t);
+    }
+    const ext = d.from > 0;
+    b.learned[ext ? `${d.id}+` : d.id] = t;
+    if (d.kind === 'openings') {
+      const nb = (b as any).newByDay as Record<string, number>;
+      nb[t] = (nb[t] ?? 0) + 1;
+      for (const day of Object.keys(nb)) if (day < addDays(t, -30)) delete nb[day];
+    }
+  });
+}
+
+/* ---------- drills ---------- */
+
+export function openingDrill(o: OpeningFile, l: OpeningLine): { drill: Drill; state: 'new' | 'extend' | 'learned' } {
+  const learned = learnedOf('openings');
+  const cards = cardsOf('openings');
+  const base: Drill = {
+    kind: 'openings', id: l.id, group: o.id, title: o.name, sub: l.name, fen: START_FEN, color: o.color,
+    moves: l.moves, upTo: l.base, from: 0, ideas: l.ideas.length ? l.ideas : o.ideas, family: o.family,
+  };
+  if (!learned[l.id]) return { drill: base, state: 'new' };
+  if (learned[`${l.id}+`] || l.moves.length <= l.base) return { drill: { ...base, upTo: l.moves.length }, state: 'learned' };
+  const ready = myPlies(base, l.base).every((p) => (cards[nodeKey(base, p)]?.step ?? 0) >= EXTEND_STEP);
+  return ready ? { drill: { ...base, upTo: l.moves.length, from: l.base }, state: 'extend' } : { drill: base, state: 'learned' };
+}
+
+export function endgameDrill(e: EndgamePos): { drill: Drill; state: 'new' | 'learned' } {
+  const drill: Drill = {
+    kind: 'endgames', id: e.id, group: e.group, title: e.name, sub: e.goal === 'win' ? 'Gagner' : 'Faire nulle', fen: e.fen, color: e.color,
+    moves: e.moves, upTo: e.moves.length, from: 0, ideas: e.ideas, alts: e.alts, goal: e.goal,
+  };
+  return { drill, state: learnedOf('endgames')[e.id] ? 'learned' : 'new' };
+}
+
+/** Due nodes of a learned drill (today or earlier). */
+export function dueCount(d: Drill, today = dayKey()): number {
+  const cards = cardsOf(d.kind);
+  return myPlies(d, d.upTo).filter((p) => { const c = cards[nodeKey(d, p)]; return c && c.due <= today; }).length;
+}
+export function earliestDue(d: Drill): string {
+  const cards = cardsOf(d.kind);
+  return myPlies(d, d.upTo).map((p) => cards[nodeKey(d, p)]?.due ?? '9999').sort()[0] ?? '9999';
+}
+
+export interface QueueItem { drill: Drill; mode: 'learn' | 'review' }
+
+/** The openings queue: lines due today first, then new lines (and extensions) within today's limit. */
+export async function openingsQueue(opts: { maxReview?: number; maxNew?: number; only?: string } = {}): Promise<QueueItem[]> {
+  const chosen = opts.only ? [opts.only] : stats.value.rep?.chosen ?? [];
+  const files = await Promise.all(chosen.map((id) => loadOpening(id).catch(() => null)));
+  const review: { d: Drill; due: string }[] = [];
+  const fresh: QueueItem[] = [];
+  for (const o of files) {
+    if (!o) continue;
+    for (const l of o.lines) {
+      const { drill, state } = openingDrill(o, l);
+      if (state === 'new' || state === 'extend') fresh.push({ drill, mode: 'learn' });
+      // an extension is learned on top of a known base: review the base too if due
+      const known = state === 'extend' ? { ...drill, upTo: l.base, from: 0 } : drill;
+      if (state !== 'new' && dueCount(known) > 0) review.push({ d: known, due: earliestDue(known) });
+    }
+  }
+  review.sort((a, b) => a.due.localeCompare(b.due));
+  // extensions first (they build on what is known), then new lines by frequency (file order)
+  fresh.sort((a, b) => (b.drill.from > 0 ? 1 : 0) - (a.drill.from > 0 ? 1 : 0));
+  const left = Math.max(0, Math.min(opts.maxNew ?? NEW_PER_DAY, NEW_PER_DAY - newToday()));
+  return [
+    ...review.slice(0, opts.maxReview ?? 99).map((r) => ({ drill: r.d, mode: 'review' as const })),
+    ...fresh.slice(0, left),
+  ];
+}
+
+export async function endgamesQueue(only?: string): Promise<QueueItem[]> {
+  const all = await loadEndgames();
+  const list = all.filter((e) => !only || e.id === only).map(endgameDrill);
+  if (only) return list.map(({ drill, state }) => ({ drill, mode: state === 'new' ? 'learn' : 'review' }));
+  const due = list.filter((x) => x.state === 'learned' && dueCount(x.drill) > 0).sort((a, b) => earliestDue(a.drill).localeCompare(earliestDue(b.drill)));
+  return due.map(({ drill }) => ({ drill, mode: 'review' }));
+}
+
+/** SAN → uci on a position, for arrows and comparisons. */
+export function sanToUci(fen: string, san: string): string | null {
+  try {
+    const c = new Chess(fen);
+    const m = c.move(san);
+    return m.from + m.to + (m.promotion ?? '');
+  } catch { return null; }
+}

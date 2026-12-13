@@ -3,73 +3,155 @@ import { Board } from '../components/Board';
 import { MascotPop } from '../components/MascotPop';
 import { Mascot } from '../components/Mascot';
 import { Status, useKey } from '../components/GameBits';
-import { IconBack, IconBulb, IconEye, IconNext, IconReplay } from '../components/Icons';
-import { flash } from '../components/Fx';
+import { IconBack, IconBulb, IconEye, IconExternal, IconNext, IconReplay, IconTarget } from '../components/Icons';
+import { flash, toast } from '../components/Fx';
 import { usePuzzle } from '../hooks/usePuzzle';
-import { pickThemePuzzle } from '../lib/puzzles';
-import { awardBadges, dayKey, dueReviews, giveBadge, recordAttempt, settings, stats, updateStats } from '../lib/store';
+import {
+  awardBadges, completeSession, dayKey, dueReviews, flame, giveBadge, recordAttempt, settings, stats, updateStats,
+} from '../lib/store';
 import { announceBadges } from '../components/Rewards';
-import { daysBetween } from '../lib/srs';
-import { glickoUpdate } from '../lib/glicko';
+import { daysBetween, type Grade } from '../lib/srs';
+import { glickoUpdate, inflateRd } from '../lib/glicko';
 import { markSeen, seenReady } from '../lib/seen';
 import { getCategory, mainTheme, MOTIF_PRIORITY, TAG_LABELS } from '../lib/categories';
 import { navigate } from '../lib/router';
-import type { Puzzle } from '../lib/puzzle-engine';
+import { isSlow, journalReady, logAttempt } from '../lib/journal';
+import { expectedScore } from '../lib/perf';
+import { openingName } from '../lib/opening-names';
+import {
+  BLOCKS, loadSession, nextDemon, nextInSession, nextOpening, nextTheme, saveSession, sessionPlan, sessionResult,
+  type Item, type SessionState, type TrainerSource,
+} from '../lib/training';
 
-export type TrainerSource = { kind: 'theme'; cat: string } | { kind: 'review' };
+export type { TrainerSource };
+
+/** First hint (conclave idea 10): the thinking routine, never the motif. */
+const ROUTINE = 'Passe en revue les échecs, les prises et les menaces, pour les deux camps.';
+const BLIND_KEY = 'ljc:blind';
+
+const lichessAnalysis = (fen: string, color: 'w' | 'b') =>
+  `https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}?color=${color === 'w' ? 'white' : 'black'}`;
 
 export function Trainer({ source }: { source: TrainerSource }) {
   const cat = source.kind === 'theme' ? getCategory(source.cat) : undefined;
+  const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [empty, setEmpty] = useState(false);
+  const [interstitial, setInterstitial] = useState(false);
+  const [finished, setFinished] = useState<null | { first: boolean }>(null);
   const [hintLevel, setHintLevel] = useState(0);
   const [delta, setDelta] = useState<{ v: number; k: number } | null>(null);
-  const [session, setSession] = useState({ solved: 0, total: 0 });
-  const [firstTry, setFirstTry] = useState(true);
+  const [run, setRun] = useState({ solved: 0, total: 0 });
+  const [outcome, setOutcome] = useState<null | 0 | 0.5 | 1>(null);
+  const [learn, setLearn] = useState(source.kind === 'theme' && !!source.learn);
+  const [blindPref, setBlindPref] = useState(() => {
+    try { return localStorage.getItem(BLIND_KEY) === '1' || (source.kind === 'theme' && source.cat === 'calc' && localStorage.getItem(BLIND_KEY) === null); } catch { return false; }
+  });
+  const [blockIntro, setBlockIntro] = useState<string | null>(null);
   const counted = useRef(false);
+  const wrongUci = useRef<string | undefined>(undefined);
+  const wrongOnce = useRef(false);
+  const redone = useRef(false);
+  const hintRef = useRef(0);
   const exclude = useRef(new Set<string>());
   const loadId = useRef(0);
+  const sess = useRef<SessionState | null>(source.kind === 'session' ? loadSession() : null);
+  const lastBlock = useRef<string | undefined>(undefined);
+  const introTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(introTimer.current), []);
+  /** Blind calculation was on for this puzzle (read at the end, after the board left blind mode). */
+  const blindItem = useRef(false);
   // "?ahead": replay waiting errors now (e.g. right after a streak), without moving their schedule
   const ahead = useRef(source.kind === 'review' && new URLSearchParams(location.search).has('ahead'));
+  const itemRef = useRef<Item | null>(null);
+  itemRef.current = item;
 
-  const count = (p: Puzzle, ok: boolean) => {
-    if (counted.current) return;
+  /** One result per puzzle: 1 first try, 0.5 solved after the routine hint only, 0 otherwise. */
+  const count = (o: 0 | 0.5 | 1) => {
+    const it = itemRef.current;
+    if (counted.current || !it) return;
     counted.current = true;
-    setSession((s) => ({ solved: s.solved + (ok ? 1 : 0), total: s.total + 1 }));
-    const unlocked = recordAttempt({ puzzle: p, ok, mode: source.kind === 'review' ? 'review' : 'theme', category: cat?.id });
-    if (ok && giveBadge('first')) unlocked.push('first');
-    if (source.kind === 'theme') {
-      const g = stats.value.glicko;
-      // puzzles far below the player's level don't move the rating
-      if (p.rating >= g.rating - 400) {
-        const ng = glickoUpdate(g, p.rating, 80, ok ? 1 : 0);
-        const d = Math.round(ng.rating) - Math.round(g.rating);
-        updateStats((s) => ({ glicko: ng, ratingHistory: [...s.ratingHistory, { at: Date.now(), r: Math.round(ng.rating) }].slice(-200) }));
-        setDelta({ v: d, k: Date.now() });
-      }
-      const run = ok ? stats.value.cleanRun + 1 : 0;
-      updateStats(() => ({ cleanRun: run }));
-      if (run >= 20 && giveBadge('clean20')) unlocked.push('clean20');
+    setOutcome(o);
+    const p = it.puzzle;
+    const before = stats.value.glicko;
+    const motif = mainTheme(p.themes);
+    const tm = pz.timing();
+    const grade: Grade = o === 0 ? 'fail' : o === 0.5 || isSlow(tm.total, motif) ? 'slow' : 'ok';
+    setRun((s) => ({ solved: s.solved + (o > 0 ? 1 : 0), total: s.total + 1 }));
+    const unlocked = recordAttempt({
+      puzzle: p, ok: o > 0, score: o, mode: it.mode, category: it.category,
+      reviewOf: it.reviewOf, grade: it.reviewOf ? grade : undefined,
+      countPerf: hintRef.current < 2 && it.role !== 'relearn',
+      touchCards: it.role !== 'relearn',
+    });
+    if (o === 1 && giveBadge('first')) unlocked.push('first');
+    // honest rating (conclave idea 8): only puzzles never played before, outside Apprendre; RD grows with absence
+    if (it.rated) {
+      const days = before && stats.value.ratedAt ? (Date.now() - stats.value.ratedAt) / 864e5 : 0;
+      const g = inflateRd(before, days);
+      const ng = glickoUpdate(g, p.rating, 80, o);
+      const d = Math.round(ng.rating) - Math.round(before.rating);
+      updateStats((s) => ({ glicko: ng, ratedAt: Date.now(), ratingHistory: [...s.ratingHistory, { at: Date.now(), r: Math.round(ng.rating) }].slice(-200) }));
+      setDelta({ v: d, k: Date.now() });
     }
+    if (it.mode !== 'review') {
+      const r = o === 1 ? stats.value.cleanRun + 1 : 0;
+      updateStats(() => ({ cleanRun: r }));
+      if (r >= 20 && giveBadge('clean20')) unlocked.push('clean20');
+    }
+    // a puzzle replayed later in the session (solution already seen) would skew times and trends
+    if (it.role !== 'relearn') logAttempt({
+      i: p.id, a: Math.round(Date.now() / 1000), m: blindItem.current ? 'c' : it.jmode, r: p.rating, p: Math.round(before.rating), k: motif,
+      o, e: Math.round(expectedScore(before.rating, p.rating) * 100) / 100, f: tm.first, t: tm.total,
+      w: wrongUci.current, h: hintRef.current, ...(it.rated ? { q: 1 as const } : {}),
+    });
+    if (sess.current) sessionResult(sess.current, it, o > 0);
     for (const id of awardBadges()) if (!unlocked.includes(id)) unlocked.push(id);
     announceBadges(unlocked);
   };
 
   const pz = usePuzzle({
     onSolved: () => {
-      const p = pz.puzzle!;
-      count(p, true);
+      count(wrongOnce.current || hintRef.current >= 2 ? 0 : hintRef.current === 1 ? 0.5 : 1);
       flash('green');
     },
-    onWrong: () => {
-      const p = pz.puzzle!;
-      setFirstTry(false);
-      count(p, false);
+    onWrong: (uci) => {
+      if (!wrongOnce.current) wrongUci.current = uci;
+      wrongOnce.current = true;
+      count(0);
       flash('red');
       pz.retry(750);
     },
+    // after a failure, replay the whole line before moving on (conclave idea 5)
+    onSolutionDone: () => { pz.later(900, () => pz.startRedo()); },
+    onRedone: () => { redone.current = true; },
   });
+
+  const show = (it: Item) => {
+    setItem(it);
+    exclude.current.add(it.puzzle.id);
+    markSeen(it.puzzle.id);
+    if (it.block && it.block !== lastBlock.current) {
+      lastBlock.current = it.block;
+      setBlockIntro(it.block);
+      clearTimeout(introTimer.current);
+      introTimer.current = window.setTimeout(() => setBlockIntro(null), 2600);
+    }
+    const blindOk = blindPref && (source.kind === 'theme') && it.puzzle.moves.length >= 6;
+    blindItem.current = blindOk;
+    pz.start(it.puzzle, { blind: blindOk });
+  };
+
+  const pick = async (): Promise<Item | 'interstitial' | null> => {
+    const ex = exclude.current;
+    if (source.kind === 'theme') return nextTheme(source.cat, learn, ex);
+    if (source.kind === 'review') return nextDemon(ex, ahead.current);
+    if (source.kind === 'opening') return nextOpening(source.family, ex);
+    const n = await nextInSession(sess.current!, ex);
+    if (!n) return null;
+    return 'interstitial' in n ? 'interstitial' : n;
+  };
 
   const load = () => {
     const id = ++loadId.current;
@@ -77,66 +159,135 @@ export function Trainer({ source }: { source: TrainerSource }) {
     setLoading(true);
     setError(null);
     setHintLevel(0);
-    setFirstTry(true);
+    hintRef.current = 0;
+    wrongOnce.current = false;
+    redone.current = false;
+    wrongUci.current = undefined;
+    setOutcome(null);
     setDelta(null);
+    setInterstitial(false);
     counted.current = false;
-    const pick = (): Promise<Puzzle | null> => {
-      if (source.kind === 'theme') return pickThemePuzzle(source.cat, stats.value.glicko.rating, exclude.current);
-      const list = ahead.current
-        ? [...stats.value.missed].sort((a, b) => (stats.value.cards[a.id]?.due ?? '').localeCompare(stats.value.cards[b.id]?.due ?? ''))
-        : dueReviews.value;
-      const next = list.find((m) => !exclude.current.has(m.id));
-      return Promise.resolve(next ?? null);
-    };
-    seenReady()
+    // past 2 a.m. a new day starts: today's session is a new one
+    if (sess.current && sess.current.day !== dayKey()) { sess.current = loadSession(); lastBlock.current = undefined; setFinished(null); }
+    Promise.all([seenReady(), journalReady()])
       .then(pick)
-      .then((p) => {
+      .then((it) => {
         if (id !== loadId.current) return;
         setLoading(false);
-        if (!p) { setEmpty(true); return; }
+        if (it === 'interstitial') { setInterstitial(true); return; }
+        if (!it) {
+          if (sess.current) {
+            const st = sess.current;
+            if (!st.total && !st.openingsDone) {
+              setError('Impossible de préparer ta séance pour l’instant. Vérifie ta connexion puis réessaie.');
+              return;
+            }
+            st.finished = true;
+            saveSession(st);
+            setFinished({ first: completeSession() });
+            return;
+          }
+          setEmpty(true);
+          return;
+        }
         setEmpty(false);
-        exclude.current.add(p.id);
-        markSeen(p.id);
-        pz.start(p);
+        show(it);
       })
       .catch(() => {
         if (id !== loadId.current) return;
         setLoading(false);
-        setError(navigator.onLine === false ? 'Hors ligne : ce thème n’est pas encore téléchargé.' : 'Vérifie ta connexion puis réessaie.');
+        setError(navigator.onLine === false ? 'Hors ligne : ces puzzles ne sont pas encore téléchargés.' : 'Vérifie ta connexion puis réessaie.');
       });
   };
   useEffect(() => { load(); }, []);
 
+  /** Hints (conclave idea 10): 1 the routine (half a miss), 2 the start square, 3 the solution. */
   const onHint = () => {
-    const p = pz.puzzle;
-    if (!p) return;
-    if (hintLevel === 0 && pz.phase === 'player') {
-      setHintLevel(1);
-      count(p, false);
-      pz.hint();
-    } else if (hintLevel >= 1 && (pz.phase === 'player')) {
-      setHintLevel(2);
-      count(p, false);
-      pz.showSolution(50);
-    }
+    if (!pz.puzzle || pz.phase !== 'player') return;
+    const lv = hintRef.current + 1;
+    hintRef.current = lv;
+    setHintLevel(lv);
+    if (lv === 2) { count(0); pz.hint(); }
+    if (lv >= 3) { count(0); pz.showSolution(50); }
   };
 
-  const done = pz.phase === 'solved' || pz.phase === 'failed' || pz.phase === 'replay';
+  const toggleLearn = () => {
+    const v = !learn;
+    setLearn(v);
+    toast({ text: v ? 'Apprendre dès le prochain puzzle : plus faciles, ton classement ne bouge pas' : 'Niveau normal dès le prochain puzzle' });
+  };
+
+  const toggleBlind = () => {
+    const v = !blindPref;
+    setBlindPref(v);
+    try { localStorage.setItem(BLIND_KEY, v ? '1' : '0'); } catch { /* */ }
+    toast({ text: v ? 'Calcul à l’aveugle : dès le prochain puzzle de 3 coups ou plus' : 'Calcul à l’aveugle désactivé' });
+  };
+
+  const canNext = pz.phase === 'solved' || pz.phase === 'redone' || (pz.phase === 'replay' && redone.current);
+  const done = canNext || pz.phase === 'failed' || pz.phase === 'redo' || pz.phase === 'replay';
   useKey((e) => {
-    if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter') && done) { e.preventDefault(); load(); }
+    if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter') && canNext) { e.preventDefault(); load(); }
     if ((e.key === 'h' || e.key === 'H') && pz.phase === 'player') onHint();
-    if ((e.key === 'r' || e.key === 'R') && pz.phase === 'failed') pz.replay();
+    if ((e.key === 'r' || e.key === 'R') && (pz.phase === 'redone')) pz.replay();
   });
+
+  const back = () => navigate(source.kind === 'theme' ? '/themes' : source.kind === 'opening' ? '/themes#ouvertures' : '/');
 
   if (source.kind === 'theme' && !cat) {
     return <div class="page"><div class="empty"><div class="big">🤔</div><p>Thème introuvable.</p><a class="btn" href="/themes">Retour aux thèmes</a></div></div>;
   }
 
-  const title = cat?.name ?? 'Mes vieux démons';
+  const title = source.kind === 'session' ? 'Ma séance' : source.kind === 'opening' ? openingName(source.family) : cat?.name ?? 'Mes vieux démons';
   const rating = Math.round(stats.value.glicko.rating);
   const left = source.kind === 'review'
     ? (ahead.current ? stats.value.missed : dueReviews.value).filter((m) => !exclude.current.has(m.id)).length
     : 0;
+
+  /* ---------- session: openings step ---------- */
+  if (interstitial && sess.current) {
+    const st = sess.current;
+    return (
+      <div class="page">
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={back}><IconBack /></button><h1>Ma séance</h1></div>
+        <SessionBar st={st} />
+        <div class="card empty session-step">
+          <div class="big">📖</div>
+          <h2>Tes ouvertures</h2>
+          <p>Quelques lignes de ton répertoire reviennent aujourd’hui. Trois à cinq minutes, puis on reprend les puzzles.</p>
+          <div class="row-center">
+            <button class="btn" onClick={() => { st.openingsDone = true; saveSession(st); load(); }}>Plus tard</button>
+            <button class="btn btn-primary" onClick={() => navigate('/openings/train?from=session')}>Réviser mes lignes</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------- session: finished ---------- */
+  if (finished && sess.current) {
+    const st = sess.current;
+    const s = stats.value;
+    return (
+      <div class="page">
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/')}><IconBack /></button><h1>Ma séance</h1></div>
+        <div class="card empty session-done">
+          <div class="session-done-mascot"><Mascot theme="famousMates" size={120} /></div>
+          <h2>Séance terminée !</h2>
+          <p>
+            {st.total ? `${st.solved} / ${st.total} réussis. ` : ''}
+            {finished.first ? 'Objectif du jour atteint. ' : 'Tu avais déjà validé ta séance aujourd’hui. '}
+            {flame.value > 0 ? `Ta flamme : ${flame.value} jour${flame.value > 1 ? 's' : ''}.` : ''}
+          </p>
+          {s.restStock > 0 && <p class="muted">{s.restStock} jour{s.restStock > 1 ? 's' : ''} de repos en réserve : ta flamme survit à un jour sans séance.</p>}
+          <div class="row-center">
+            <a class="btn" href="/">Accueil</a>
+            <a class="btn btn-primary" href="/streak">Une streak en dessert</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (empty) {
     const today = dayKey();
@@ -145,19 +296,19 @@ export function Trainer({ source }: { source: TrainerSource }) {
     const inDays = nextDue ? Math.max(1, daysBetween(today, nextDue)) : 0;
     return (
       <div class="page">
-        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/')}><IconBack /></button><h1>{title}</h1></div>
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={back}><IconBack /></button><h1>{title}</h1></div>
         <div class="card empty">
           {source.kind === 'review' ? <div class="demon-empty"><Mascot theme="demons" size={120} /></div> : <div class="big">🎉</div>}
-          <h2 style={{ margin: '10px 0 6px' }}>{session.total ? 'Démons repoussés !' : waiting.length ? 'Aucun démon ne rôde aujourd’hui' : 'Aucun vieux démon'}</h2>
+          <h2 style={{ margin: '10px 0 6px' }}>{run.total ? 'Démons repoussés !' : waiting.length ? 'Aucun démon ne rôde aujourd’hui' : 'Aucun vieux démon'}</h2>
           <p>
-            {session.total ? `${session.solved} / ${session.total} terrassés pendant cette session. ` : ''}
+            {run.total ? `${run.solved} / ${run.total} terrassés pendant cette session. ` : ''}
             {waiting.length
               ? `${waiting.length} démon${waiting.length > 1 ? 's' : ''} en sommeil : ${waiting.length > 1 ? 'le prochain revient' : 'il revient'} ${inDays === 1 ? 'demain' : `dans ${inDays} jours`}. Les affronter au bon moment les chasse pour de bon.`
-              : session.total ? '' : 'Les puzzles ratés en Streak ou en Tactiques deviendront tes vieux démons.'}
+              : run.total ? '' : 'Les puzzles ratés à ta portée deviendront tes vieux démons.'}
           </p>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <div class="row-center">
             {waiting.length > 0 && !ahead.current && <button class="btn" onClick={() => { ahead.current = true; load(); }}>Les réveiller quand même</button>}
-            <a class="btn btn-primary" href="/streak">Lancer une streak</a>
+            <a class="btn btn-primary" href="/session">Ma séance</a>
           </div>
         </div>
       </div>
@@ -165,18 +316,36 @@ export function Trainer({ source }: { source: TrainerSource }) {
   }
 
   const color = pz.playerColor;
+  const p = pz.puzzle;
+  const motifs = p ? p.themes.filter((t) => MOTIF_PRIORITY.includes(t)).map((t) => TAG_LABELS[t]).filter(Boolean).slice(0, 3).join(' · ') : '';
+  const revealed = done || pz.phase === 'solved';
+  const themeCell = !p ? '—' : revealed ? motifs || cat?.name || '—' : item?.hide ? '?' : cat?.name ?? '?';
+
   const reviewSub = () => {
-    const id = pz.puzzle?.id;
-    if (!id) return '';
+    const id = item?.reviewOf;
+    if (!id) return item?.role === 'demon' ? 'Entraînement en avance : sa date ne bouge pas' : 'Bien joué';
     const c = stats.value.cards[id];
     if (!c) return 'Démon vaincu pour de bon : retiré de ta liste';
-    if (!firstTry || hintLevel > 0) return 'Ce démon reviendra demain';
+    if (outcome !== 1) return outcome === 0.5 ? 'Avec l’indice : il revient au même palier' : 'Ce démon reviendra demain';
     const n = daysBetween(dayKey(), c.due);
-    return n > 0 ? `Repoussé : il reviendra dans ${n} jour${n > 1 ? 's' : ''}` : 'Bien joué';
+    const twin = item?.role === 'twin' ? 'Jumeau battu : le motif est acquis. ' : '';
+    return n > 0 ? `${twin}Repoussé : il reviendra dans ${n} jour${n > 1 ? 's' : ''}` : 'Bien joué';
   };
-  const solvedSub = source.kind === 'review'
+  const solvedSub = item?.mode === 'review'
     ? reviewSub()
-    : firstTry && hintLevel === 0 ? 'Du premier coup, sans indice' : hintLevel > 0 ? 'Indice utilisé : compté comme raté' : 'Après une erreur : compté comme raté';
+    : outcome === 1 ? (item?.rated ? 'Du premier coup, sans indice' : item?.mode === 'learn' ? 'Mode Apprendre : classement inchangé' : 'Déjà vu : classement inchangé')
+      : outcome === 0.5 ? 'Avec la routine : compté à moitié' : hintLevel > 1 ? 'Indice utilisé : compté comme raté' : 'Après une erreur : compté comme raté';
+  const failedSub = item?.mode === 'review' ? 'Ce démon reviendra demain' : 'À toi de la rejouer juste après';
+
+  const fenSolve = revealed ? pz.solveFen() : null;
+  const plan = sess.current ? sessionPlan(sess.current) : null;
+  const sub = source.kind === 'theme'
+    ? `${run.total ? `Session : ${run.solved} / ${run.total}` : 'À ton niveau'}${learn ? ' · Apprendre' : ''}`
+    : source.kind === 'review' ? `${left} restant${left > 1 ? 's' : ''}`
+    : source.kind === 'session' ? BLOCKS.find((b) => b.id === item?.block)?.name ?? ' '
+    : run.total ? `Session : ${run.solved} / ${run.total}` : 'Puzzles tirés de cette ouverture';
+  const showRating = source.kind !== 'review';
+  const intro = blockIntro ? BLOCKS.find((b) => b.id === blockIntro) : null;
 
   return (
     <div class="game">
@@ -185,7 +354,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
           fen={pz.fen}
           boardKey={pz.puzzle?.id ?? 'empty'}
           orientation={color}
-          movable={pz.phase === 'player'}
+          movable={pz.phase === 'player' || pz.phase === 'redo'}
           lastMove={pz.lastMove}
           marks={pz.marks}
           badge={pz.badge}
@@ -193,40 +362,59 @@ export function Trainer({ source }: { source: TrainerSource }) {
           shake={pz.shake}
           autoQueen={settings.value.autoQueen && cat?.id !== 'underPromotion' && !pz.underPromo}
           coords={settings.value.coords}
-          showLegal={settings.value.showLegal}
+          showLegal={settings.value.showLegal && !pz.blind}
+          freeMoves={pz.blind}
           onMove={pz.userMove}
         />
         {loading && !pz.puzzle && <div class="board-loading"><div class="spinner" /></div>}
         {pz.phase === 'solved' && pz.puzzle && <MascotPop key={pz.puzzle.id} puzzle={pz.puzzle} category={cat?.id} />}
+        {intro && <div class="block-intro" key={intro.id} role="status"><b>{intro.name}</b><span>{intro.desc}</span></div>}
       </div>
       <div class="game-side">
         <div class="game-top">
-          <button class="icon-btn" aria-label="Retour" onClick={() => navigate(source.kind === 'theme' ? '/themes' : '/')}><IconBack /></button>
-          <div>
+          <button class="icon-btn" aria-label="Retour" onClick={back}><IconBack /></button>
+          <div style={{ minWidth: 0 }}>
             <div class="title">{title}</div>
-            <div class="muted" style={{ fontSize: '12px', fontWeight: 600 }}>
-              {source.kind === 'theme' ? `Session : ${session.solved} / ${session.total}` : `${left} restant${left > 1 ? 's' : ''}`}
-            </div>
+            <div class="muted" style={{ fontSize: '12px', fontWeight: 600 }}>{sub}</div>
           </div>
           <div class="spacer" />
-          {source.kind === 'theme' && (
-            <div class="chip num rating-chip" title="Ton rating tactique">
+          {showRating && (
+            <div class={`chip num rating-chip${item && !item.rated ? ' frozen' : ''}`} title={item && !item.rated ? 'Ce puzzle ne compte pas pour ton classement' : 'Ton classement tactique'}>
               {rating}
               {delta && <span key={delta.k} class={`delta ${delta.v >= 0 ? 'up' : 'down'}`}>{delta.v >= 0 ? `+${delta.v}` : delta.v}</span>}
             </div>
           )}
         </div>
+        {plan && (
+          <div class="session-progress" aria-label={`Séance : ${plan.done} sur ${plan.total}`}>
+            <div class="bar"><i style={{ width: `${Math.round((plan.done / Math.max(1, plan.total)) * 100)}%` }} /></div>
+            <span class="num">{plan.done}/{plan.total}</span>
+          </div>
+        )}
+        {source.kind === 'theme' && (
+          <div class="train-opts">
+            <div class="seg seg-sm" role="group" aria-label="Niveau">
+              <button class={!learn ? 'on' : ''} aria-pressed={!learn} onClick={() => learn && toggleLearn()}>Normal</button>
+              <button class={learn ? 'on' : ''} aria-pressed={learn} onClick={() => !learn && toggleLearn()} title="Puzzles 300 points plus faciles, classement figé">Apprendre</button>
+            </div>
+            <button class={`opt-toggle${blindPref ? ' on' : ''}`} aria-pressed={blindPref} onClick={toggleBlind} title="Les coups adverses sont annoncés, pas joués (puzzles de 3 coups ou plus)">
+              <IconTarget />À l’aveugle
+            </button>
+          </div>
+        )}
         <div class="game-panel">
           <div class="statbar">
-            <div class="diff"><small>Puzzle</small><b class="num">{pz.puzzle?.rating ?? '—'}</b></div>
+            <div class="diff"><small>Puzzle</small><b class="num">{p?.rating ?? '—'}</b></div>
             <div class="sep" />
             <div class="diff" style={{ minWidth: 0 }}>
-              <small>Thème</small>
-              <b style={{ fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {pz.puzzle ? (done ? pz.puzzle.themes.filter((t) => MOTIF_PRIORITY.includes(t)).map((t) => TAG_LABELS[t]).filter(Boolean).slice(0, 3).join(' · ') || cat?.name : cat?.name ?? TAG_LABELS[mainTheme(pz.puzzle.themes)] ?? '—') : '—'}
+              <small>Motif</small>
+              <b class={themeCell === '?' ? 'motif-hidden' : ''} style={{ fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={themeCell === '?' ? 'Le motif est caché, comme en partie' : undefined}>
+                {themeCell}
               </b>
             </div>
             <div style={{ flex: 1 }} />
+            {item?.role === 'twin' && !revealed && <span class="chip chip-gold" title="Un puzzle inédit du même motif que ton démon">Jumeau</span>}
+            {item?.role === 'relearn' && <span class="chip" title="Raté plus tôt dans la séance">Revanche</span>}
           </div>
           <Status
             phase={pz.phase}
@@ -237,34 +425,70 @@ export function Trainer({ source }: { source: TrainerSource }) {
             extra={{
               solved: 'Résolu !', solvedSub,
               wrong: 'Pas tout à fait…', wrongSub: 'Réessaie depuis la position',
-              failed: 'Solution affichée', failedSub: source.kind === 'review' ? 'Ce démon reviendra demain' : 'Il rejoint tes vieux démons',
+              failed: 'Solution affichée', failedSub,
             }}
           />
+          {pz.blind && pz.phase !== 'solved' && (
+            <div class="side-card blind-card" aria-live="polite">
+              <h4>Calcul à l’aveugle</h4>
+              <p class="muted">L’échiquier ne montre que tes coups. Réponses de l’adversaire :</p>
+              <div class="announced">
+                {pz.announced.length ? pz.announced.map((san, i) => <span key={i} class="san">{san}</span>) : <span class="muted">aucune pour l’instant</span>}
+              </div>
+            </div>
+          )}
+          {hintLevel >= 1 && !revealed && (
+            <div class="hint-card" key={hintLevel} role="status">
+              <IconBulb />
+              <div>
+                <b>{hintLevel === 1 ? 'Ta routine' : hintLevel === 2 ? 'Case de départ' : 'Solution'}</b>
+                <p>{hintLevel === 1 ? ROUTINE : hintLevel === 2 ? 'La pièce à jouer est surlignée.' : 'Regarde bien la ligne.'}</p>
+              </div>
+            </div>
+          )}
+          {revealed && fenSolve && p && (
+            <div class="puzzle-links">
+              <a href={lichessAnalysis(fenSolve, color)} target="_blank" rel="noopener noreferrer"><IconExternal />Analyser sur Lichess</a>
+              {p.game && <a href={`https://lichess.org/${p.game}`} target="_blank" rel="noopener noreferrer"><IconExternal />Partie d’origine</a>}
+            </div>
+          )}
           <div class="side-card only-desktop">
             <h4>Session</h4>
             <div class="side-stats">
-              <div><b class="num">{session.solved}</b><small>Réussis</small></div>
-              <div><b class="num">{session.total ? Math.round((session.solved / session.total) * 100) : 0} %</b><small>Précision</small></div>
+              <div><b class="num">{run.solved}</b><small>Réussis</small></div>
+              <div><b class="num">{run.total ? Math.round((run.solved / run.total) * 100) : 0} %</b><small>Précision</small></div>
               <div><b class="num">{stats.value.cleanRun}</b><small>Série 1er essai</small></div>
             </div>
           </div>
           <div class="game-actions">
             {error ? (
               <button class="btn btn-primary btn-lg" onClick={load}><IconReplay />Réessayer</button>
-            ) : done ? (
+            ) : canNext ? (
               <>
                 {pz.phase !== 'solved' && <button class="btn btn-lg btn-replay" onClick={pz.replay} disabled={pz.phase === 'replay'} aria-label="Revoir la solution depuis le début" title="Revoir la solution (R)"><IconReplay /><span class="replay-label">Revoir</span></button>}
-                <button class="btn btn-primary btn-lg pulse" onClick={load} autoFocus><IconNext />Puzzle suivant</button>
+                <button class="btn btn-primary btn-lg pulse" onClick={load} autoFocus><IconNext />{source.kind === 'session' ? 'Continuer' : 'Puzzle suivant'}</button>
               </>
+            ) : pz.phase === 'failed' || pz.phase === 'redo' || pz.phase === 'solution' ? (
+              <p class="redo-note">Rejoue la ligne gagnante coup par coup pour la graver.</p>
             ) : (
               <button class="btn btn-blue" onClick={onHint} disabled={pz.phase !== 'player'}>
-                {hintLevel === 0 ? <><IconBulb />Indice</> : <><IconEye />Voir la solution</>}
+                {hintLevel === 0 ? <><IconBulb />Indice</> : hintLevel === 1 ? <><IconBulb />Case de départ</> : <><IconEye />Voir la solution</>}
               </button>
             )}
           </div>
-          <div class="kbd-hint only-desktop"><kbd>H</kbd> indice · <kbd>R</kbd> revoir · <kbd>N</kbd> puzzle suivant</div>
+          <div class="kbd-hint only-desktop"><kbd>H</kbd> indice · <kbd>R</kbd> revoir · <kbd>N</kbd> suivant</div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SessionBar({ st }: { st: SessionState }) {
+  const plan = sessionPlan(st);
+  return (
+    <div class="session-progress page-bar" aria-label={`Séance : ${plan.done} sur ${plan.total}`}>
+      <div class="bar"><i style={{ width: `${Math.round((plan.done / Math.max(1, plan.total)) * 100)}%` }} /></div>
+      <span class="num">{plan.done}/{plan.total}</span>
     </div>
   );
 }

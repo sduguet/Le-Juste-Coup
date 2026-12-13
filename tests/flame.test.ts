@@ -39,8 +39,8 @@ describe('badges', () => {
   it('time of day and context badges', () => {
     const s = defaultStats();
     expect(earnedBadges(s, { ok: true, hour: 6 })).toContain('earlyBird');
-    expect(earnedBadges(s, { ok: true, hour: 1 })).toContain('nightOwl');
-    expect(earnedBadges(s, { ok: false, hour: 1 })).not.toContain('nightOwl');
+    // no more night-owl badge (conclave idea 13: never reward playing at 1 a.m.)
+    expect(earnedBadges(s, { ok: true, hour: 1 })).not.toContain('nightOwl');
     expect(earnedBadges(s, { ok: true, mode: 'review' })).toContain('reviewed');
     expect(earnedBadges(s, { settings: { chesscom: 'hikaru' } })).toContain('linked');
   });

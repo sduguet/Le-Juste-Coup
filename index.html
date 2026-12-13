@@ -13,7 +13,7 @@
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="preload" href="/puzzles/v1/manifest.json" as="fetch" crossorigin />
+    <link rel="preload" href="/puzzles/v2/manifest.json" as="fetch" crossorigin />
     <script>
       // Apply saved theme before first paint (no flash).
       try {
@@ -30,7 +30,7 @@
         var k = Math.floor(Math.random() * (band === 2800 ? 2 : 8));
         window.__ljcPreChunk = { band: band, k: k };
         var l = document.createElement('link');
-        l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = '/puzzles/v1/s/' + band + '-' + k + '.json';
+        l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = '/puzzles/v2/s/' + band + '-' + k + '.json';
         document.head.appendChild(l);
       } catch (e) {}
     </script>

@@ -53,9 +53,9 @@ describe('PuzzleEngine', () => {
 
 describe('real Lichess puzzles', () => {
   it('replays every exported puzzle (sample of all files)', () => {
-    const dir = 'public/puzzles/v1';
+    const dir = 'public/puzzles/v2';
     let n = 0;
-    for (const sub of ["s", "t"]) {
+    for (const sub of ["s", "t", "o"]) {
       for (const f of readdirSync(`${dir}/${sub}`)) {
         const file = JSON.parse(readFileSync(`${dir}/${sub}/${f}`, 'utf8')) as { t: string[]; p: [string, string, string, number, number[]][] };
         for (const [id, fen, moves, rating, th] of file.p.filter((_, i) => i % 7 === 0)) {

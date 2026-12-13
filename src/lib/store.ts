@@ -2,7 +2,9 @@ import { signal, effect, computed } from '@preact/signals';
 import { DEFAULT_GLICKO, type Glicko } from './glicko';
 import type { Puzzle } from './puzzle-engine';
 import { setSoundEnabled } from './sound';
-import { addDays, capMissed, dayKeyOf, isDue, onFail, onSuccess, type Card } from './srs';
+import { addDays, capMissed, dayKeyOf, DEMON_MAX_GAP, isDue, schedule, type Card, type Grade } from './srs';
+import { updatePerf, expectedScore, LEVEL_BAND, type TagPerf } from './perf';
+import { mainTheme } from './categories';
 import { BADGES, BOARD_UNLOCK, DAILY_GOAL, earnedBadges, type BadgeContext } from './badges';
 
 export type BoardTheme = 'lunar' | 'green' | 'wood' | 'blue' | 'grey' | 'neon' | 'inferno' | 'gold';
@@ -27,7 +29,8 @@ export interface Settings {
   friendsAt: number;
 }
 
-export interface HistoryItem { id: string; rating: number; ok: boolean; mode: 'streak' | 'theme' | 'review'; at: number; themes: string[] }
+export type PlayMode = 'streak' | 'theme' | 'review' | 'learn' | 'session' | 'opening' | 'warmup';
+export interface HistoryItem { id: string; rating: number; ok: boolean; mode: PlayMode; at: number; themes: string[] }
 export interface RunRecord { score: number; maxDiff: number; at: number }
 export interface ThemeStat { n: number; ws: number; wt: number }
 
@@ -56,10 +59,41 @@ export interface Stats {
   installDismissedAt: number;
   /** Last time the reminder opt-in card was answered or dismissed. */
   pushAskedAt: number;
+  /** Reliable per-motif performance (observed − expected, decayed). */
+  themePerf: Record<string, TagPerf>;
+  /** Last rated puzzle (ms): the rating's uncertainty grows back with the days away. */
+  ratedAt: number;
+  /** Days of the daily session completed (the daily goal). */
+  sessionDays: Record<string, number>;
+  /** Rest days used to keep the flame alive (day → 1). */
+  restDays: Record<string, number>;
+  /** Rest days in stock (max 2), one earned per 7 completed sessions. */
+  restStock: number;
+  /** Completed sessions already turned into rest days. */
+  restEarned: number;
+  /** Opening repertoire (idea 21): chosen openings, node cards, learned lines. */
+  rep: Repertoire;
+  /** Theoretical endgames (idea 22): node cards and learned positions. */
+  endgames: { cards: Record<string, Card>; learned: Record<string, string> };
+  /** "Save your progress" card dismissed (ms). */
+  loginAskedAt: number;
+}
+
+export interface Repertoire {
+  /** Chosen opening ids. */
+  chosen: string[];
+  /** Node cards (position where it's my move) by node id. */
+  cards: Record<string, Card>;
+  /** Lines learned (line id → day learned). */
+  learned: Record<string, string>;
+  /** New lines started per day (max 3). */
+  newByDay: Record<string, number>;
 }
 
 const KEY = 'ljc:v1';
 export { DAILY_GOAL, BADGES };
+/** Rest days: one earned per 7 completed sessions, at most 2 in stock. */
+export const REST_EVERY = 7, REST_MAX = 2;
 
 const defaultSettings: Settings = {
   theme: 'dark', board: 'lunar', sound: true, haptics: true, autoQueen: false, coords: true, showLegal: true,
@@ -68,6 +102,8 @@ const defaultSettings: Settings = {
 const defaultStats = (): Stats => ({
   glicko: { ...DEFAULT_GLICKO }, ratingHistory: [], streakBest: 0, runs: [], themeStats: {}, catProgress: {},
   history: [], days: {}, totalSolved: 0, totalAttempts: 0, badges: {}, cleanRun: 0, missed: [], cards: {}, mastered: {}, solvedDays: {}, flameBest: 0, installDismissedAt: 0, pushAskedAt: 0,
+  themePerf: {}, ratedAt: 0, sessionDays: {}, restDays: {}, restStock: 0, restEarned: 0,
+  rep: { chosen: [], cards: {}, learned: {}, newByDay: {} }, endgames: { cards: {}, learned: {} }, loginAskedAt: 0,
 });
 
 /**
@@ -126,13 +162,22 @@ const initial = load();
 export const settings = signal<Settings>(initial.settings);
 export const stats = signal<Stats>(initial.stats);
 
+/** Set when the last save failed (storage full or blocked): the shell shows a warning. */
+export const saveFailed = signal(false);
+function persist(data: unknown) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    if (saveFailed.value) saveFailed.value = false;
+  } catch {
+    saveFailed.value = true;
+  }
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 effect(() => {
   const data = { settings: settings.value, stats: stats.value };
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* quota */ }
-  }, 250);
+  saveTimer = setTimeout(() => persist(data), 250);
 });
 effect(() => {
   const s = settings.value;
@@ -143,9 +188,7 @@ effect(() => {
   setSoundEnabled(s.sound);
 });
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => {
-    try { localStorage.setItem(KEY, JSON.stringify({ settings: settings.value, stats: stats.value })); } catch { /* */ }
-  });
+  window.addEventListener('pagehide', () => persist({ settings: settings.value, stats: stats.value }));
 }
 
 export function updateSettings(patch: Partial<Settings>) {
@@ -169,12 +212,34 @@ export const dayKey = (d = new Date()) => dayKeyOf(d);
 /**
  * Daily flame: consecutive days with at least one solved puzzle. Today still counts as "alive"
  * until it ends (2 a.m.), so a flame lit yesterday is shown, waiting for today's puzzle.
+ * A rest day keeps the flame alive without adding to it.
  */
-export function flameOf(solvedDays: Record<string, number>, today: string): number {
+export function flameOf(solvedDays: Record<string, number>, today: string, restDays: Record<string, number> = {}): number {
   let d = solvedDays[today] ? today : addDays(today, -1);
-  let n = 0;
-  while (solvedDays[d] && n < 5000) { n++; d = addDays(d, -1); }
+  let n = 0, guard = 0;
+  while ((solvedDays[d] || restDays[d]) && guard++ < 5000) { if (solvedDays[d]) n++; d = addDays(d, -1); }
   return n;
+}
+
+/**
+ * Spends rest days on the missed days just before today, when it saves a flame (a gap no longer than the
+ * stock, right after a lit day). Pure: returns the patch to apply, or null.
+ */
+export function restPatch(s: Pick<Stats, 'solvedDays' | 'restDays' | 'restStock'>, today: string): Pick<Stats, 'restDays' | 'restStock'> | null {
+  if (!s.restStock) return null;
+  const gap: string[] = [];
+  let d = addDays(today, -1);
+  while (!s.solvedDays[d] && !s.restDays[d] && gap.length <= s.restStock) { gap.push(d); d = addDays(d, -1); }
+  if (!gap.length || gap.length > s.restStock || !(s.solvedDays[d] || s.restDays[d])) return null;
+  return { restDays: { ...s.restDays, ...Object.fromEntries(gap.map((g) => [g, 1])) }, restStock: s.restStock - gap.length };
+}
+
+/** Turns completed sessions into rest days (one per 7, max 2 in stock). */
+export function restEarnPatch(s: Pick<Stats, 'sessionDays' | 'restStock' | 'restEarned'>): Pick<Stats, 'restStock' | 'restEarned'> | null {
+  const done = Object.keys(s.sessionDays).length;
+  let { restStock, restEarned } = s;
+  while (done - restEarned >= REST_EVERY) { restEarned += REST_EVERY; restStock = Math.min(REST_MAX, restStock + 1); }
+  return restEarned !== s.restEarned ? { restStock, restEarned } : null;
 }
 
 /** Current day, refreshed every minute so the flame and the daily goal roll over at 2 a.m. */
@@ -185,7 +250,29 @@ if (typeof window !== 'undefined') {
 }
 
 export const todayCount = computed(() => stats.value.days[today.value] ?? 0);
-export const flame = computed(() => flameOf(stats.value.solvedDays, today.value));
+export const flame = computed(() => flameOf(stats.value.solvedDays, today.value, stats.value.restDays));
+/** The daily goal: today's session completed. */
+export const sessionDone = computed(() => !!stats.value.sessionDays[today.value]);
+
+/** Applies pending rest days (on start and when the day turns). */
+export function checkRestDays() {
+  const p = restPatch(stats.value, today.value);
+  if (p) updateStats(() => p);
+}
+if (typeof window !== 'undefined') effect(() => { void today.value; queueMicrotask(checkRestDays); });
+
+/** Marks today's session as done (the daily goal) and earns rest days. Returns true the first time today. */
+export function completeSession(): boolean {
+  const d = dayKey();
+  if (stats.value.sessionDays[d]) return false;
+  updateStats((s) => {
+    // never trimmed: one key per day, and rest days are earned from their count
+    const sessionDays = { ...s.sessionDays, [d]: 1 };
+    const next = { ...s, sessionDays };
+    return { sessionDays, ...(restEarnPatch({ ...next, restEarned: Math.min(s.restEarned, Object.keys(sessionDays).length) }) ?? {}) };
+  });
+  return true;
+}
 /** True once a puzzle is solved today: the flame is safe until tomorrow 2 a.m. */
 export const flameLit = computed(() => !!stats.value.solvedDays[today.value]);
 /** @deprecated old name of the flame */
@@ -210,23 +297,46 @@ export const streakLevel = computed(() => {
 
 export interface AttemptInput {
   puzzle: Puzzle;
+  /** Solved (with or without the routine hint). */
   ok: boolean;
-  mode: HistoryItem['mode'];
+  mode: PlayMode;
   category?: string;
+  /** Result for stats: 1 first try, 0.5 with the routine hint, 0 failed. Defaults to ok ? 1 : 0. */
+  score?: 0 | 0.5 | 1;
+  /** The demon card this attempt reviews (the demon itself, or its twin). */
+  reviewOf?: string;
+  /** Grade for that card (computed by the caller: slow success, hint...). */
+  grade?: Grade;
+  /** A failure may become a demon (not when replaying an error inside a session). */
+  canCreateDemon?: boolean;
+  /** Counted in per-motif performance (no hint beyond the routine). */
+  countPerf?: boolean;
+  /** Moves demon cards (false for a puzzle replayed later in the same session: already handled). */
+  touchCards?: boolean;
 }
 
-/** Records one finished puzzle in stats (history, daily goal, theme stats). Returns newly unlocked badges. */
-export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): string[] {
+/** Records one finished puzzle in stats (history, daily goal, theme stats, demons). Returns newly unlocked badges. */
+export function recordAttempt({ puzzle, ok, mode, category, score, reviewOf, grade, canCreateDemon = true, countPerf = true, touchCards = true }: AttemptInput): string[] {
   const unlocked: string[] = [];
   let lit = 0;
+  const o = score ?? (ok ? 1 : 0);
   updateStats((s) => {
     const day = dayKey();
     today.value = day;
+    const nowS = Math.round(Date.now() / 1000);
+    const player = s.glicko.rating;
     const themeStats = { ...s.themeStats };
-    const w = Math.min(2, Math.max(0.25, 1 + (puzzle.rating - s.glicko.rating) / 400));
+    const w = Math.min(2, Math.max(0.25, 1 + (puzzle.rating - player) / 400));
     for (const t of puzzle.themes) {
       const cur = themeStats[t] ?? { n: 0, ws: 0, wt: 0 };
-      themeStats[t] = { n: cur.n + 1, ws: cur.ws + (ok ? w : 0), wt: cur.wt + w };
+      themeStats[t] = { n: cur.n + 1, ws: cur.ws + (o * w), wt: cur.wt + w };
+    }
+    let themePerf = s.themePerf;
+    if (countPerf) {
+      themePerf = { ...s.themePerf };
+      const e = expectedScore(player, puzzle.rating);
+      const atLevel = Math.abs(puzzle.rating - player) <= LEVEL_BAND;
+      for (const t of puzzle.themes) themePerf[t] = updatePerf(themePerf[t], o, e, nowS, atLevel);
     }
     const catProgress = { ...s.catProgress };
     if (category) {
@@ -241,18 +351,24 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
     let missed = s.missed;
     const cards = { ...s.cards };
     let mastered = s.mastered;
-    if (!ok) {
-      cards[puzzle.id] = onFail(day);
-      if (!missed.some((m) => m.id === puzzle.id)) missed = capMissed([puzzle, ...missed], cards, puzzle.id);
-      if (mastered[puzzle.id]) { mastered = { ...mastered }; delete mastered[puzzle.id]; }
-    } else if (mode === 'review') {
-      const next = onSuccess(cards[puzzle.id], day);
-      if (next) cards[puzzle.id] = next;
+    const cardId = !touchCards ? undefined : reviewOf ?? (missed.some((m) => m.id === puzzle.id) ? puzzle.id : undefined);
+    if (cardId && grade) {
+      // a review (the demon or its twin): move its card on the ladder
+      const next = schedule(cards[cardId], grade, day);
+      if (next) cards[cardId] = next;
       else {
-        missed = missed.filter((m) => m.id !== puzzle.id);
-        delete cards[puzzle.id];
-        mastered = Object.fromEntries([...Object.entries(mastered), [puzzle.id, day]].slice(-300));
+        missed = missed.filter((m) => m.id !== cardId);
+        delete cards[cardId];
+        mastered = Object.fromEntries([...Object.entries(mastered), [cardId, day]].slice(-300));
       }
+    } else if (!ok && touchCards && canCreateDemon && !cardId && !cards[puzzle.id] && puzzle.rating < player + DEMON_MAX_GAP) {
+      // a new demon: only puzzles within reach (not far above the level), back tomorrow
+      cards[puzzle.id] = schedule(undefined, 'fail', day)!;
+      missed = capMissed([puzzle, ...missed], cards, puzzle.id);
+      if (mastered[puzzle.id]) { mastered = { ...mastered }; delete mastered[puzzle.id]; }
+    } else if (!ok && cardId && !grade) {
+      // failed again outside a review (e.g. met in another mode): back to the review tomorrow
+      cards[cardId] = schedule(cards[cardId], 'fail', day)!;
     }
     for (const id of Object.keys(cards)) if (!missed.some((m) => m.id === id)) delete cards[id];
     let solvedDays = s.solvedDays;
@@ -262,13 +378,14 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
       solvedDays = { ...solvedDays, [day]: (solvedDays[day] ?? 0) + 1 };
       const k = Object.keys(solvedDays).sort();
       if (k.length > 400) for (const x of k.slice(0, k.length - 400)) delete solvedDays[x];
-      const f = flameOf(solvedDays, day);
+      const f = flameOf(solvedDays, day, s.restDays);
       if (lit) lit = f;
       flameBest = Math.max(flameBest, f);
     }
-    const next: Stats = { ...s, themeStats, catProgress, history, days, missed, cards, mastered, solvedDays, flameBest, totalSolved: s.totalSolved + (ok ? 1 : 0), totalAttempts: s.totalAttempts + 1 };
+    const next: Stats = { ...s, themeStats, themePerf, catProgress, history, days, missed, cards, mastered, solvedDays, flameBest, totalSolved: s.totalSolved + (ok ? 1 : 0), totalAttempts: s.totalAttempts + 1 };
     const badges = { ...s.badges };
-    for (const id of earnedBadges(next, { ok, mode, hour: new Date().getHours(), settings: settings.value })) {
+    const reviewWin = !!cardId && !!grade && grade !== 'fail';
+    for (const id of earnedBadges(next, { ok, mode: reviewWin ? 'review' : mode, hour: new Date().getHours(), settings: settings.value })) {
       if (!badges[id]) { badges[id] = Date.now(); unlocked.push(id); }
     }
     return { ...next, badges };
@@ -276,6 +393,9 @@ export function recordAttempt({ puzzle, ok, mode, category }: AttemptInput): str
   if (lit) for (const f of flameListeners) f(lit);
   return unlocked;
 }
+
+/** Main motif of a puzzle (for the journal and stats). */
+export const motifOf = (p: Puzzle) => mainTheme(p.themes);
 
 /** Gives every badge the current stats deserve (e.g. after a rating change). Returns the new ones. */
 export function awardBadges(ctx: BadgeContext = {}): string[] {
