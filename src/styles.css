@@ -1167,13 +1167,6 @@ body:has(.no-nav)::before { opacity: .55; }
 .opt-toggle.on svg { transform: scale(1.12); color: var(--script-ink); }
 :root[data-theme="light"] .opt-toggle.on { border-color: var(--ink); }
 
-/* ---------- Hidden motif ---------- */
-.diff b.motif-hidden {
-  display: inline-grid; place-items: center; min-width: 28px; height: 22px; padding: 0 6px; border-radius: 5px;
-  border: 1.5px dashed var(--lavender-lo); color: var(--lavender); font: 400 14px/1 var(--font-display) !important;
-}
-:root[data-theme="light"] .diff b.motif-hidden { color: var(--lavender-lo); }
-
 /* ---------- Block intro (on the board, auto-hides after 2.6 s) ---------- */
 .block-intro {
   position: absolute; left: 50%; top: 50%; z-index: 26; pointer-events: none;

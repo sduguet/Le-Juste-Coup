@@ -357,7 +357,8 @@ export function Trainer({ source }: { source: TrainerSource }) {
   const p = pz.puzzle;
   const motifs = p ? p.themes.filter((t) => MOTIF_PRIORITY.includes(t)).map((t) => TAG_LABELS[t]).filter(Boolean).slice(0, 3).join(' · ') : '';
   const revealed = done || pz.phase === 'solved';
-  const themeCell = !p ? '—' : revealed ? motifs || cat?.name || '—' : item?.hide ? '?' : cat?.name ?? '?';
+  // hidden or unknown motif: no cell at all rather than a "?"
+  const themeCell: string | null = !p ? '—' : revealed ? motifs || cat?.name || null : item?.hide ? null : cat?.name ?? null;
 
   const reviewSub = () => {
     const id = item?.reviewOf;
@@ -443,21 +444,22 @@ export function Trainer({ source }: { source: TrainerSource }) {
           </div>
         )}
         <div class="game-panel">
-          <div class="statbar">
-            {gctx
-              ? <div class="diff"><small>Coup</small><b class="num">{gctx.moveNo}</b></div>
-              : <div class="diff"><small>Puzzle</small><b class="num">{p?.rating ?? '—'}</b></div>}
-            <div class="sep" />
-            <div class="diff" style={{ minWidth: 0 }}>
-              <small>Motif</small>
-              <b class={themeCell === '?' ? 'motif-hidden' : ''} style={{ fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={themeCell === '?' ? 'Le motif est caché, comme en partie' : undefined}>
-                {themeCell}
-              </b>
+          {/* own games: the game card above already gives the move number, so no stat strip */}
+          {source.kind !== 'games' && (
+            <div class="statbar">
+              <div class="diff"><small>Puzzle</small><b class="num">{p?.rating ?? '—'}</b></div>
+              {themeCell && <>
+                <div class="sep" />
+                <div class="diff" style={{ minWidth: 0 }}>
+                  <small>Motif</small>
+                  <b style={{ fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{themeCell}</b>
+                </div>
+              </>}
+              <div style={{ flex: 1 }} />
+              {item?.role === 'twin' && !revealed && <span class="chip chip-gold" title="Un puzzle inédit du même motif que ton démon">Jumeau</span>}
+              {item?.role === 'relearn' && <span class="chip" title="Raté plus tôt dans la séance">Revanche</span>}
             </div>
-            <div style={{ flex: 1 }} />
-            {item?.role === 'twin' && !revealed && <span class="chip chip-gold" title="Un puzzle inédit du même motif que ton démon">Jumeau</span>}
-            {item?.role === 'relearn' && <span class="chip" title="Raté plus tôt dans la séance">Revanche</span>}
-          </div>
+          )}
           <Status
             phase={pz.phase}
             color={color}
