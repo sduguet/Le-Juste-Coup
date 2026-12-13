@@ -6,7 +6,7 @@
 import { get, set } from 'idb-keyval';
 import { signal } from '@preact/signals';
 
-export type JournalMode = 's' | 't' | 'r' | 'l' | 'w' | 'm' | 'o' | 'c' | 'x';
+export type JournalMode = 's' | 't' | 'r' | 'l' | 'w' | 'm' | 'o' | 'c' | 'x' | 'g';
 /** s streak · t theme · r demon · l learn · w warm-up · m weakness mix · o opening puzzles · c calculation · x twin */
 
 export interface Entry {

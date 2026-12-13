@@ -18,8 +18,10 @@ import { navigate } from '../lib/router';
 import { isSlow, journalReady, logAttempt } from '../lib/journal';
 import { expectedScore } from '../lib/perf';
 import { openingName } from '../lib/opening-names';
+import { ctxOf, markDone, scan, startScan } from '../lib/games';
+import { GameCtxCard, ScanCard, scanLine } from '../components/GameScan';
 import {
-  BLOCKS, loadSession, nextDemon, nextInSession, nextOpening, nextTheme, saveSession, sessionPlan, sessionResult,
+  BLOCKS, loadSession, nextDemon, nextGamePuzzle, nextInSession, nextOpening, nextTheme, saveSession, sessionPlan, sessionResult,
   type Item, type SessionState, type TrainerSource,
 } from '../lib/training';
 
@@ -82,7 +84,8 @@ export function Trainer({ source }: { source: TrainerSource }) {
     const unlocked = recordAttempt({
       puzzle: p, ok: o > 0, score: o, mode: it.mode, category: it.category,
       reviewOf: it.reviewOf, grade: it.reviewOf ? grade : undefined,
-      countPerf: hintRef.current < 2 && it.role !== 'relearn',
+      // own games: rating-less puzzles from engine lines, kept out of the motif stats
+      countPerf: hintRef.current < 2 && it.role !== 'relearn' && it.mode !== 'games',
       touchCards: it.role !== 'relearn',
     });
     if (o === 1 && giveBadge('first')) unlocked.push('first');
@@ -107,6 +110,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
       w: wrongUci.current, h: hintRef.current, ...(it.rated ? { q: 1 as const } : {}),
     });
     if (sess.current) sessionResult(sess.current, it, o > 0);
+    if (it.mode === 'games') markDone(p.id, o);
     for (const id of awardBadges()) if (!unlocked.includes(id)) unlocked.push(id);
     announceBadges(unlocked);
   };
@@ -148,6 +152,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     if (source.kind === 'theme') return nextTheme(source.cat, learn, ex);
     if (source.kind === 'review') return nextDemon(ex, ahead.current);
     if (source.kind === 'opening') return nextOpening(source.family, ex);
+    if (source.kind === 'games') return nextGamePuzzle(ex);
     const n = await nextInSession(sess.current!, ex);
     if (!n) return null;
     return 'interstitial' in n ? 'interstitial' : n;
@@ -200,6 +205,9 @@ export function Trainer({ source }: { source: TrainerSource }) {
       });
   };
   useEffect(() => { load(); }, []);
+  // own games: the next find shows up by itself while the analysis goes on
+  const found = source.kind === 'games' ? scan.value.found : 0;
+  useEffect(() => { if (empty && found > 0) load(); }, [found]);
 
   /** Hints (conclave idea 10): 1 the routine (half a miss), 2 the start square, 3 the solution. */
   const onHint = () => {
@@ -232,13 +240,13 @@ export function Trainer({ source }: { source: TrainerSource }) {
     if ((e.key === 'r' || e.key === 'R') && (pz.phase === 'redone')) pz.replay();
   });
 
-  const back = () => navigate(source.kind === 'theme' ? '/themes' : source.kind === 'opening' ? '/themes#ouvertures' : '/');
+  const back = () => navigate(source.kind === 'theme' ? '/themes' : source.kind === 'opening' ? '/themes#ouvertures' : source.kind === 'games' ? '/games' : '/');
 
   if (source.kind === 'theme' && !cat) {
     return <div class="page"><div class="empty"><div class="big">🤔</div><p>Thème introuvable.</p><a class="btn" href="/themes">Retour aux thèmes</a></div></div>;
   }
 
-  const title = source.kind === 'session' ? 'Ma séance' : source.kind === 'opening' ? openingName(source.family) : cat?.name ?? 'Mes vieux démons';
+  const title = source.kind === 'session' ? 'Ma séance' : source.kind === 'opening' ? openingName(source.family) : source.kind === 'games' ? 'Mes parties' : cat?.name ?? 'Mes vieux démons';
   const rating = Math.round(stats.value.glicko.rating);
   const left = source.kind === 'review'
     ? (ahead.current ? stats.value.missed : dueReviews.value).filter((m) => !exclude.current.has(m.id)).length
@@ -285,6 +293,36 @@ export function Trainer({ source }: { source: TrainerSource }) {
             <a class="btn btn-primary" href="/streak">Une streak en dessert</a>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (empty && source.kind === 'games') {
+    const sc = scan.value;
+    return (
+      <div class="page">
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={back}><IconBack /></button><h1>{title}</h1></div>
+        {sc.running ? (
+          <>
+            <ScanCard />
+            <p class="muted games-wait">{run.total ? `${run.solved} / ${run.total} trouvés. ` : ''}Le prochain problème s’affiche dès que l’analyse le trouve.</p>
+          </>
+        ) : (
+          <div class="card empty">
+            <div class="big">🎯</div>
+            <h2 style={{ margin: '10px 0 6px' }}>{run.total ? 'Tous tes problèmes sont faits' : 'Aucun problème en attente'}</h2>
+            <p>
+              {run.total ? `${run.solved} / ${run.total} trouvés du premier coup. ` : ''}
+              {sc.exhausted ? 'Toutes tes parties disponibles sur Chess.com sont déjà analysées.' : 'Analyse tes 10 parties suivantes pour en tirer de nouveaux.'}
+              {' '}Ceux que tu as ratés reviennent dans tes vieux démons.
+            </p>
+            {sc.error && <p class="form-error" role="alert">{sc.error}</p>}
+            <div class="row-center">
+              {!sc.exhausted && <button class="btn btn-primary" onClick={() => void startScan()}>Analyser les 10 parties suivantes</button>}
+              <a class="btn" href="/review">Mes vieux démons</a>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -343,8 +381,10 @@ export function Trainer({ source }: { source: TrainerSource }) {
     ? `${run.total ? `Session : ${run.solved} / ${run.total}` : 'À ton niveau'}${learn ? ' · Apprendre' : ''}`
     : source.kind === 'review' ? `${left} restant${left > 1 ? 's' : ''}`
     : source.kind === 'session' ? BLOCKS.find((b) => b.id === item?.block)?.name ?? ' '
+    : source.kind === 'games' ? scanLine(scan.value) ?? (run.total ? `Session : ${run.solved} / ${run.total}` : 'Tes coups ratés en partie')
     : run.total ? `Session : ${run.solved} / ${run.total}` : 'Puzzles tirés de cette ouverture';
-  const showRating = source.kind !== 'review';
+  const showRating = source.kind !== 'review' && source.kind !== 'games';
+  const gctx = source.kind === 'games' && p ? ctxOf(p.id) : undefined;
   const intro = blockIntro ? BLOCKS.find((b) => b.id === blockIntro) : null;
 
   return (
@@ -404,7 +444,9 @@ export function Trainer({ source }: { source: TrainerSource }) {
         )}
         <div class="game-panel">
           <div class="statbar">
-            <div class="diff"><small>Puzzle</small><b class="num">{p?.rating ?? '—'}</b></div>
+            {gctx
+              ? <div class="diff"><small>Coup</small><b class="num">{gctx.moveNo}</b></div>
+              : <div class="diff"><small>Puzzle</small><b class="num">{p?.rating ?? '—'}</b></div>}
             <div class="sep" />
             <div class="diff" style={{ minWidth: 0 }}>
               <small>Motif</small>
@@ -437,6 +479,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
               </div>
             </div>
           )}
+          {gctx && <GameCtxCard ctx={gctx} revealed={revealed} />}
           {hintLevel >= 1 && !revealed && (
             <div class="hint-card" key={hintLevel} role="status">
               <IconBulb />
@@ -449,7 +492,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
           {revealed && fenSolve && p && (
             <div class="puzzle-links">
               <a href={lichessAnalysis(fenSolve, color)} target="_blank" rel="noopener noreferrer"><IconExternal />Analyser sur Lichess</a>
-              {p.game && <a href={`https://lichess.org/${p.game}`} target="_blank" rel="noopener noreferrer"><IconExternal />Partie d’origine</a>}
+              {p.game && <a href={/^https:\/\//.test(p.game) ? p.game : `https://lichess.org/${p.game}`} target="_blank" rel="noopener noreferrer"><IconExternal />{p.game.includes('chess.com') ? 'Ta partie sur Chess.com' : 'Partie d’origine'}</a>}
             </div>
           )}
           <div class="side-card only-desktop">

@@ -11,13 +11,15 @@ import { isRecentlySeen } from './seen';
 import { playedBefore, type JournalMode } from './journal';
 import { reliable, weakest } from './perf';
 import { openingsQueue } from './lines';
+import { loadBank, remaining } from './games';
 import { BLOCKS, loadSession, saveSession, sessionPlan, type SessionState } from './session';
 
 export type TrainerSource =
   | { kind: 'theme'; cat: string; learn?: boolean }
   | { kind: 'review' }
   | { kind: 'opening'; family: string }
-  | { kind: 'session' };
+  | { kind: 'session' }
+  | { kind: 'games' };
 
 export type Role = 'new' | 'demon' | 'twin' | 'relearn' | 'warmup';
 import type { SessionBlock } from './session';
@@ -100,6 +102,14 @@ export async function nextOpening(family: string, exclude: Set<string>): Promise
   const p = pickFromPool(pool, [200, 350, 600, 5000].map((w) => (x: Puzzle) => Math.abs(x.rating - r) <= w), exclude);
   if (!p) throw new Error('empty opening');
   return { puzzle: p, role: 'new', rated: rated(p), hide: true, mode: 'opening', jmode: 'o' };
+}
+
+/** Next puzzle from the player's own games (not played yet), or null while none is waiting. */
+export async function nextGamePuzzle(exclude: Set<string>): Promise<Item | null> {
+  const b = await loadBank();
+  const p = remaining(b).find((x) => !exclude.has(x.id));
+  if (!p) return null;
+  return { puzzle: p, role: 'new', rated: false, hide: true, mode: 'games', jmode: 'g' };
 }
 
 /** Warm-up (conclave idea 18): easy (−400), short (1 or 2 moves), to train fast recognition. */

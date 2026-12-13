@@ -29,7 +29,7 @@ export interface Settings {
   friendsAt: number;
 }
 
-export type PlayMode = 'streak' | 'theme' | 'review' | 'learn' | 'session' | 'opening' | 'warmup';
+export type PlayMode = 'streak' | 'theme' | 'review' | 'learn' | 'session' | 'opening' | 'warmup' | 'games';
 export interface HistoryItem { id: string; rating: number; ok: boolean; mode: PlayMode; at: number; themes: string[] }
 export interface RunRecord { score: number; maxDiff: number; at: number }
 export interface ThemeStat { n: number; ws: number; wt: number }

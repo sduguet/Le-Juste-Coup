@@ -1,4 +1,4 @@
-import { dueReviews, flame as flameSig, flameLit, sessionDone, stats, streakLevel, today as todaySig, updateStats, REST_EVERY } from '../lib/store';
+import { dueReviews, flame as flameSig, flameLit, sessionDone, settings, stats, streakLevel, today as todaySig, updateStats, REST_EVERY } from '../lib/store';
 import { RemindOptIn } from '../components/Reminders';
 import { FlameChip } from '../components/Rewards';
 import { IconBolt, IconChevron, IconCloud, IconFlame } from '../components/Icons';
@@ -28,6 +28,7 @@ export function Home() {
   const toRest = REST_EVERY - ((sessions - s.restEarned) % REST_EVERY);
   const askLogin = cloudEnabled && !account.value && Object.keys(s.solvedDays).length >= LOGIN_AFTER_DAYS && Date.now() - (s.loginAskedAt ?? 0) > LOGIN_AGAIN_MS;
   const rep = s.rep?.chosen?.length ?? 0;
+  const cc = settings.value.chesscom;
   return (
     <div class="page">
       <div class="page-head mobile-brand"><Brand /><FlameChip /></div>
@@ -127,7 +128,16 @@ export function Home() {
           <IconChevron />
         </a>
 
-        <a class="cren cren-sm link-card deal" style={{ '--i': 5 } as any} href="/openings">
+        <a class="cren cren-sm link-card deal" style={{ '--i': 5 } as any} href="/games">
+          <div class="ico"><Mascot theme="hangingPiece" size={54} disc={false} /></div>
+          <div>
+            <h3>Mes parties Chess.com</h3>
+            <p>{cc ? 'Les tactiques ratées dans tes dernières parties' : 'Relie ton pseudo : tes coups ratés deviennent des puzzles'}</p>
+          </div>
+          <IconChevron />
+        </a>
+
+        <a class="cren cren-sm link-card deal" style={{ '--i': 6 } as any} href="/openings">
           <div class="ico"><Mascot theme="sacrifice" size={54} disc={false} /></div>
           <div>
             <h3>Mes ouvertures</h3>
@@ -136,7 +146,7 @@ export function Home() {
           <IconChevron />
         </a>
 
-        <a class="cren cren-sm link-card deal" style={{ '--i': 6 } as any} href="/endgames">
+        <a class="cren cren-sm link-card deal" style={{ '--i': 7 } as any} href="/endgames">
           <div class="ico"><Mascot theme="rookEndgame" size={54} disc={false} /></div>
           <div>
             <h3>Finales théoriques</h3>
@@ -145,7 +155,7 @@ export function Home() {
           <IconChevron />
         </a>
 
-        <a class="cren cren-sm link-card deal" style={{ '--i': 7 } as any} href="/profile">
+        <a class="cren cren-sm link-card deal" style={{ '--i': 8 } as any} href="/profile">
           <div class="ico"><Mascot theme="promotion" size={54} disc={false} /></div>
           <div>
             <h3>Ma progression</h3>

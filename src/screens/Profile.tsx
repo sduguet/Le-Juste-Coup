@@ -157,7 +157,7 @@ export function Profile() {
   );
 }
 
-const MODE_LABEL: Record<string, string> = { streak: 'Streak', theme: 'Thème', review: 'Démons', learn: 'Apprendre', session: 'Séance', opening: 'Ouverture', warmup: 'Échauffement' };
+const MODE_LABEL: Record<string, string> = { streak: 'Streak', theme: 'Thème', review: 'Démons', learn: 'Apprendre', session: 'Séance', opening: 'Ouverture', warmup: 'Échauffement', games: 'Mes parties' };
 const BOARD_LABEL: Record<string, string> = { neon: 'Néon', inferno: 'Brasier', gold: 'Or' };
 
 const fmtS = (ms: number | null | undefined) => (ms == null ? '—' : ms < 60_000 ? `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0).replace('.', ',')} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)}`);

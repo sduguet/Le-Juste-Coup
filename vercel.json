@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!api/|puzzles/|data/|assets/|pieces/|icons/|_vercel/).*)",
+      "source": "/((?!api/|puzzles/|data/|assets/|pieces/|icons/|engine/|_vercel/).*)",
       "destination": "/index.html"
     }
   ],
@@ -43,6 +43,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/engine/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000"
         }
       ]
     },

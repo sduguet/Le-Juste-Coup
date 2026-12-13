@@ -2,3 +2,4 @@
 export { StreakScreen } from './Streak';
 export { Trainer } from './Trainer';
 export { OpeningsScreen, EndgamesScreen, LineTrainer } from './Lines';
+export { GamesScreen } from './Games';

@@ -44,6 +44,8 @@ export function App() {
     view = G ? <G.Trainer key={'o' + m.family} source={{ kind: 'opening', family: m.family }} /> : <Loading />; game = true;
     title = `${openingName(m.family)} · ${APP_NAME}`;
   }
+  else if (match('/games', p)) { view = G ? <G.GamesScreen /> : <Loading />; title = `Mes parties · ${APP_NAME}`; }
+  else if (match('/games/train', p)) { view = G ? <G.Trainer key="games" source={{ kind: 'games' }} /> : <Loading />; game = true; title = `Mes parties · ${APP_NAME}`; }
   else if (match('/endgames', p)) { view = G ? <G.EndgamesScreen /> : <Loading />; title = `Finales théoriques · ${APP_NAME}`; }
   else if (match('/endgames/train', p)) { view = G ? <G.LineTrainer key={location.search} kind="endgames" /> : <Loading />; game = true; title = `Finales théoriques · ${APP_NAME}`; }
   else if (match('/profile', p)) { view = <Profile />; title = `Progression · ${APP_NAME}`; }
@@ -52,7 +54,7 @@ export function App() {
   else view = <div class="page"><div class="empty"><div class="big">♞</div><p>Page introuvable.</p><a class="btn btn-primary" href="/">Accueil</a></div></div>;
 
   useEffect(() => { document.title = title; }, [title]);
-  useEffect(() => { if ((game || p.startsWith('/openings') || p.startsWith('/endgames')) && !G) void loadGame().catch(() => { gameP = null; }); }, [game, G, p]);
+  useEffect(() => { if ((game || p.startsWith('/openings') || p.startsWith('/endgames') || p.startsWith('/games')) && !G) void loadGame().catch(() => { gameP = null; }); }, [game, G, p]);
 
   return (
     <>
