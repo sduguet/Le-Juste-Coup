@@ -462,7 +462,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
   const startBlack = d?.fen.split(' ')[1] === 'b';
 
   return (
-    <div class="game">
+    <div class="game line-game">
       <div class="board-wrap">
         <Board
           fen={fen}
@@ -498,42 +498,45 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
               <span class="num">{doneNodes}/{total}</span>
             </div>
           )}
-          <div class={`status ${phase === 'wrong' ? 'bad' : phase === 'lineDone' ? 'gold' : phase === 'demo' ? 'info' : ''}`} aria-live="polite">
-            <div class={`turn-dot ${d?.color ?? 'w'}`} />
-            <div class="status-anim" key={phase + ply}>
-              <h3>
-                {phase === 'intro' ? (d && d.from > 0 ? 'La ligne s’allonge' : kind === 'endgames' ? 'Nouvelle finale' : 'Nouvelle ligne')
-                  : phase === 'demo' ? 'Regarde la ligne'
-                  : phase === 'wrong' ? 'Pas cette fois'
-                  : phase === 'lineDone' ? (errors.current.size ? 'Ligne terminée' : 'Parfait !')
-                  : movable ? 'À toi' : 'L’adversaire joue…'}
-              </h3>
-              <p>
-                {phase === 'intro' ? 'Lis les idées, regarde la ligne, puis rejoue-la toi-même.'
-                  : phase === 'demo' ? 'Les flèches vertes montrent tes coups.'
-                  : phase === 'wrong' ? 'Seule cette position revient demain. Joue la flèche verte.'
-                  : phase === 'lineDone' ? (item.mode === 'learn' ? 'Elle revient demain, puis de plus en plus rarement.' : errors.current.size ? `${errors.current.size} position${errors.current.size > 1 ? 's' : ''} à revoir demain.` : 'Chaque position repart pour un intervalle plus long.')
-                  : movable ? (kind === 'endgames' ? (d?.goal === 'win' ? 'Joue le coup de la méthode' : 'Trouve le coup qui tient la nulle') : 'Joue le coup de ton répertoire')
-                  : ''}
-                {movable && nodeState && nodeState.due > dayKey() && item.mode === 'review' ? ' (déjà su : une erreur le ferait revenir)' : ''}
-              </p>
+          {/* fixed-height zone above the board on phones: its text scrolls, the board never moves */}
+          <div class="line-info">
+            <div class={`status ${phase === 'wrong' ? 'bad' : phase === 'lineDone' ? 'gold' : phase === 'demo' ? 'info' : ''}`} aria-live="polite">
+              <div class={`turn-dot ${d?.color ?? 'w'}`} />
+              <div class="status-anim" key={phase + ply}>
+                <h3>
+                  {phase === 'intro' ? (d && d.from > 0 ? 'La ligne s’allonge' : kind === 'endgames' ? 'Nouvelle finale' : 'Nouvelle ligne')
+                    : phase === 'demo' ? 'Regarde la ligne'
+                    : phase === 'wrong' ? 'Pas cette fois'
+                    : phase === 'lineDone' ? (errors.current.size ? 'Ligne terminée' : 'Parfait !')
+                    : movable ? 'À toi' : 'L’adversaire joue…'}
+                </h3>
+                <p>
+                  {phase === 'intro' ? 'Lis les idées, regarde la ligne, puis rejoue-la toi-même.'
+                    : phase === 'demo' ? 'Les flèches vertes montrent tes coups.'
+                    : phase === 'wrong' ? 'Seule cette position revient demain. Joue la flèche verte.'
+                    : phase === 'lineDone' ? (item.mode === 'learn' ? 'Elle revient demain, puis de plus en plus rarement.' : errors.current.size ? `${errors.current.size} position${errors.current.size > 1 ? 's' : ''} à revoir demain.` : 'Chaque position repart pour un intervalle plus long.')
+                    : movable ? (kind === 'endgames' ? (d?.goal === 'win' ? 'Joue le coup de la méthode' : 'Trouve le coup qui tient la nulle') : 'Joue le coup de ton répertoire')
+                    : ''}
+                  {movable && nodeState && nodeState.due > dayKey() && item.mode === 'review' ? ' (déjà su : une erreur le ferait revenir)' : ''}
+                </p>
+              </div>
             </div>
+            {(phase === 'intro' || phase === 'demo' || phase === 'lineDone') && d && (
+              <div class="side-card idea-card">
+                <h4><IconBulb />Les idées</h4>
+                <ul class="ideas">{d.ideas.map((t, i) => <li key={i}>{t}</li>)}</ul>
+              </div>
+            )}
+            {d && kind === 'openings' && sanList.length > 0 && (
+              <div class="movelist num" aria-label="Coups joués">
+                {sanList.map((m, i) => {
+                  const n = moveNo + Math.floor((i + (startBlack ? 1 : 0)) / 2);
+                  const white = (i + (startBlack ? 1 : 0)) % 2 === 0;
+                  return <span key={i} class={isMine(i) ? 'mine' : ''}>{white ? `${n}.` : i === 0 ? `${n}…` : ''}{m} </span>;
+                })}
+              </div>
+            )}
           </div>
-          {(phase === 'intro' || phase === 'demo' || phase === 'lineDone') && d && (
-            <div class="side-card idea-card">
-              <h4><IconBulb />Les idées</h4>
-              <ul class="ideas">{d.ideas.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            </div>
-          )}
-          {d && kind === 'openings' && sanList.length > 0 && (
-            <div class="movelist num" aria-label="Coups joués">
-              {sanList.map((m, i) => {
-                const n = moveNo + Math.floor((i + (startBlack ? 1 : 0)) / 2);
-                const white = (i + (startBlack ? 1 : 0)) % 2 === 0;
-                return <span key={i} class={isMine(i) ? 'mine' : ''}>{white ? `${n}.` : i === 0 ? `${n}…` : ''}{m} </span>;
-              })}
-            </div>
-          )}
           <div class="game-actions">
             {phase === 'intro' && <button class="btn btn-primary btn-lg" onClick={demo} autoFocus><IconNext />Voir la ligne</button>}
             {phase === 'demo' && <button class="btn btn-lg" onClick={skipDemo}><IconNext />À moi de jouer</button>}

@@ -18,8 +18,8 @@ describe('session (idea 1)', () => {
     sessionResult(st, item, false);
     expect(st.requeue).toHaveLength(1);
     const back = st.requeue[0];
-    expect(back.at - st.seq).toBeGreaterThanOrEqual(4);
-    expect(back.at - st.seq).toBeLessThanOrEqual(7);
+    expect(back.at - st.seq).toBeGreaterThanOrEqual(5);
+    expect(back.at - st.seq).toBeLessThanOrEqual(8);
     st.requeue = [];
     sessionResult(st, { ...item, role: 'relearn', tries: back.tries }, false);
     expect(st.requeue).toHaveLength(1);
