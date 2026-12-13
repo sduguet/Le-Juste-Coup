@@ -20,6 +20,8 @@ export const MASTERY_RATE = 0.7;
 export const LEVEL_BAND = 200;
 /** Below this decayed weight, a motif is still "being evaluated". */
 export const MIN_WEIGHT = 8;
+/** A motif needs this many attempts before it is judged (shown as a 0/20 progress bar). */
+export const EVAL_ATTEMPTS = 20;
 
 /** Expected score of a player against a puzzle (Elo logistic). */
 export const expectedScore = (player: number, puzzle: number) => 1 / (1 + 10 ** ((puzzle - player) / 400));
@@ -42,7 +44,7 @@ export function perfScore(p: TagPerf | undefined): number | null {
   return q.w > 0 ? q.d / q.w : null;
 }
 
-export const reliable = (p: TagPerf | undefined) => !!p && decay(p, Date.now() / 1000).w >= MIN_WEIGHT;
+export const reliable = (p: TagPerf | undefined) => !!p && p.n >= EVAL_ATTEMPTS && decay(p, Date.now() / 1000).w >= MIN_WEIGHT;
 
 /** Last attempts at level for a category (its tags merged by time). */
 export function levelResults(perf: Record<string, TagPerf>, catId: string): [number, number][] {

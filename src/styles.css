@@ -1502,3 +1502,15 @@ ul.ideas li::before { content: ""; position: absolute; left: 3px; top: .5em; wid
   .opt-toggle svg, .session-progress .bar i, .bar.diverge i { transition: none; }
 }
 :root[data-theme="light"] .hint-card > svg { background: #7fd3ff; border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+
+/* "En cours d'évaluation": problems played out of 20, striped bar whose diagonal stripes slide right */
+.strength-row .eval-bar i {
+  min-width: 6px;
+  background-color: var(--lavender-lo);
+  background-image: linear-gradient(135deg, rgb(255 255 255 / .38) 25%, transparent 25% 50%, rgb(255 255 255 / .38) 50% 75%, transparent 75%);
+  background-size: 14px 14px;
+  animation: eval-fill .9s var(--ease-out) both, eval-stripes .8s linear infinite;
+}
+@keyframes eval-fill { from { width: 0; } }
+@keyframes eval-stripes { from { background-position: 0 0; } to { background-position: 14px 0; } }
+@media (prefers-reduced-motion: reduce) { .strength-row .eval-bar i { animation: none; } }

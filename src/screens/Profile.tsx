@@ -2,7 +2,7 @@ import { flame, flameLit, stats } from '../lib/store';
 import { BADGES, BADGE_GROUPS } from '../lib/badges';
 import { Friends } from '../components/Friends';
 import { TAG_LABELS, MOTIF_PRIORITY, mainTheme, categoryOfMotif } from '../lib/categories';
-import { decay, MIN_WEIGHT, perfLabel, perfScore, reliable as isReliable } from '../lib/perf';
+import { decay, EVAL_ATTEMPTS, perfLabel, perfScore, reliable as isReliable } from '../lib/perf';
 import { allEntries, journalRev, median, medianTime, trend30 } from '../lib/journal';
 import { navigate } from '../lib/router';
 import { Check, Cross } from '../components/Icons';
@@ -34,12 +34,12 @@ export function Profile() {
   const nowS = Date.now() / 1000;
   const perf = s.themePerf ?? {};
   const motifRows = MOTIF_PRIORITY.filter((t) => TAG_LABELS[t] && perf[t]).map((t) => ({
-    t, score: perfScore(perf[t]) ?? 0, ok: isReliable(perf[t]), w: decay(perf[t], nowS).w, trend: trend30(t), time: medianTime(t),
+    t, score: perfScore(perf[t]) ?? 0, ok: isReliable(perf[t]), w: decay(perf[t], nowS).w, n: perf[t].n, trend: trend30(t), time: medianTime(t),
   }));
   const reliable = motifRows.filter((x) => x.ok);
   const strong = [...reliable].filter((x) => x.score >= 0).sort((a, b) => b.score - a.score).slice(0, 5);
   const weak = [...reliable].filter((x) => x.score < 0).sort((a, b) => a.score - b.score).slice(0, 5);
-  const inProgress = motifRows.filter((x) => !x.ok).sort((a, b) => b.w - a.w).slice(0, 8);
+  const inProgress = motifRows.filter((x) => !x.ok).sort((a, b) => b.n - a.n || b.w - a.w).slice(0, 8);
   // conclave idea 2: "right but slow", motifs solved well but much slower than usual
   const overall = medianTime();
   const slow = overall ? reliable.filter((x) => x.score >= -0.05 && x.time && x.time > overall * 1.5).sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).slice(0, 4) : [];
@@ -84,8 +84,10 @@ export function Profile() {
           {inProgress.map((x) => (
             <div class="strength-row" key={'p' + x.t}>
               <span>{TAG_LABELS[x.t]}</span>
-              <div class="bar"><i style={{ width: `${Math.min(100, (x.w / MIN_WEIGHT) * 100)}%`, background: 'var(--surface-3)' }} /></div>
-              <span class="pct muted num">{Math.round(Math.min(100, (x.w / MIN_WEIGHT) * 100))} %</span>
+              <div class="bar eval-bar" role="progressbar" aria-valuemin={0} aria-valuemax={EVAL_ATTEMPTS} aria-valuenow={Math.min(x.n, EVAL_ATTEMPTS)} aria-label={`${Math.min(x.n, EVAL_ATTEMPTS)} problèmes sur ${EVAL_ATTEMPTS}`}>
+                <i style={{ width: `${(Math.min(x.n, EVAL_ATTEMPTS) / EVAL_ATTEMPTS) * 100}%` }} />
+              </div>
+              <span class="pct muted num">{Math.min(x.n, EVAL_ATTEMPTS)}/{EVAL_ATTEMPTS}</span>
             </div>
           ))}
         </>}
