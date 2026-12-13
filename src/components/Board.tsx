@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Chess, type Square } from 'chess.js';
 import { Check, Cross, Star } from './Icons';
+import { holdScreenAwake } from '../lib/wakelock';
 
 type Color = 'w' | 'b';
 type PType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
@@ -103,6 +104,9 @@ export function Board(props: BoardProps) {
     sq: string; id: number; x: number; y: number; started: boolean; deselect: boolean; touch: boolean;
     pointerId: number; rect: DOMRect; raf: number; px: number; py: number;
   } | null>(null);
+
+  // keep the phone screen on while a board is visible
+  useEffect(() => holdScreenAwake(), []);
 
   // piece identities
   useEffect(() => {
