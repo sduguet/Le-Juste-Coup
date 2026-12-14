@@ -149,7 +149,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     const ex = exclude.current;
     if (source.kind === 'theme') return nextTheme(source.cat, learn, ex);
     if (source.kind === 'review') return nextDemon(ex, ahead.current);
-    if (source.kind === 'opening') return nextOpening(source.family, ex);
+    if (source.kind === 'opening') return nextOpening(source.family, ex, source.color);
     if (source.kind === 'games') return nextGamePuzzle(ex);
     const n = await nextInSession(sess.current!, ex);
     if (!n) return null;
@@ -238,7 +238,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     if ((e.key === 'r' || e.key === 'R') && (pz.phase === 'redone')) pz.replay();
   });
 
-  const back = () => navigate(source.kind === 'theme' ? '/themes' : source.kind === 'opening' ? '/themes#ouvertures' : source.kind === 'games' ? '/games' : '/');
+  const back = () => navigate(source.kind === 'theme' ? '/themes' : source.kind === 'opening' ? (source.color ? '/openings' : '/themes#ouvertures') : source.kind === 'games' ? '/games' : '/');
 
   if (source.kind === 'theme' && !cat) {
     return <div class="page"><div class="empty"><div class="big">🤔</div><p>Thème introuvable.</p><a class="btn" href="/themes">Retour aux thèmes</a></div></div>;

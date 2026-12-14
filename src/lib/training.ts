@@ -17,7 +17,7 @@ import { BLOCKS, loadSession, saveSession, sessionPlan, type SessionState } from
 export type TrainerSource =
   | { kind: 'theme'; cat: string; learn?: boolean }
   | { kind: 'review' }
-  | { kind: 'opening'; family: string }
+  | { kind: 'opening'; family: string; color?: 'w' | 'b' }
   | { kind: 'session' }
   | { kind: 'games' };
 
@@ -96,8 +96,11 @@ export async function nextTheme(cat: string, learn: boolean, exclude: Set<string
   };
 }
 
-export async function nextOpening(family: string, exclude: Set<string>): Promise<Item> {
-  const pool = await loadOpeningPuzzles(family);
+/** Puzzles of an opening; with a color, only those where I play that side (my repertoire's side). */
+export async function nextOpening(family: string, exclude: Set<string>, color?: 'w' | 'b'): Promise<Item> {
+  const all = await loadOpeningPuzzles(family);
+  // the player moves second: the side to move in the puzzle's FEN is the opponent
+  const pool = color ? all.filter((x) => (x.fen.split(' ')[1] === 'w' ? 'b' : 'w') === color) : all;
   const r = stats.value.glicko.rating;
   const p = pickFromPool(pool, [200, 350, 600, 5000].map((w) => (x: Puzzle) => Math.abs(x.rating - r) <= w), exclude);
   if (!p) throw new Error('empty opening');

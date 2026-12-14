@@ -111,7 +111,7 @@ export function OpeningsScreen() {
                 ? <a class="btn" href={`/openings/quiz?o=${encodeURIComponent(id)}`}>{known > 1 ? `Quiz : ${known} lignes apprises mélangées` : 'Quiz : 1 ligne apprise'}</a>
                 : <button class="btn" disabled title="Apprends d’abord une ligne de cette ouverture">Quiz (apprends d’abord une ligne)</button>;
             })()}
-            {meta && <a class="btn btn-ghost" href={`/openings/puzzles/${encodeURIComponent(meta.family)}`}>Les puzzles de cette ouverture</a>}
+            {meta && <a class="btn btn-ghost" href={`/openings/puzzles/${encodeURIComponent(meta.family)}?c=${meta.color}`}>Les puzzles de cette ouverture (avec les {meta.color === 'b' ? 'Noirs' : 'Blancs'})</a>}
           </section>
         );
       })}
@@ -639,7 +639,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
             {(phase === 'demo' || phase === 'guide') && <button class="btn btn-lg" onClick={skipDemo}><IconNext />À moi de jouer</button>}
             {phase === 'lineDone' && (
               <>
-                {kind === 'openings' && d?.family && !fromSession && <a class="btn btn-lg" href={`/openings/puzzles/${encodeURIComponent(d.family)}`}>Ses puzzles</a>}
+                {kind === 'openings' && d?.family && !fromSession && <a class="btn btn-lg" href={`/openings/puzzles/${encodeURIComponent(d.family)}?c=${d.color}`}>Ses puzzles</a>}
                 {kind === 'endgames' && <button class="btn btn-lg btn-replay" onClick={() => { if (d) { errors.current = new Set(); graded.current = new Set(); reset(d); setPhase('play'); later(300, () => advance(d, 0)); } }} title="Rejouer la position"><IconReplay /><span class="replay-label">Rejouer</span></button>}
                 <button class="btn btn-primary btn-lg pulse" onClick={next} autoFocus><IconNext />{idx + 1 < queue.length ? (kind === 'endgames' ? 'Finale suivante' : 'Ligne suivante') : 'Terminer'}</button>
               </>
