@@ -40,6 +40,7 @@ export function App() {
   else if (match('/review', p)) { view = G ? <G.Trainer key="review" source={{ kind: 'review' }} /> : <Loading />; game = true; title = `Mes vieux démons · ${APP_NAME}`; }
   else if (match('/openings', p)) { view = G ? <G.OpeningsScreen /> : <Loading />; title = `Mes ouvertures · ${APP_NAME}`; }
   else if (match('/openings/train', p)) { view = G ? <G.LineTrainer key={location.search} kind="openings" /> : <Loading />; game = true; title = `Mes ouvertures · ${APP_NAME}`; }
+  else if (match('/openings/quiz', p)) { view = G ? <G.OpeningQuiz key={location.search} /> : <Loading />; game = true; title = `Quiz d’ouvertures · ${APP_NAME}`; }
   else if ((m = match('/openings/puzzles/:family', p))) {
     view = G ? <G.Trainer key={'o' + m.family} source={{ kind: 'opening', family: m.family }} /> : <Loading />; game = true;
     title = `${openingName(m.family)} · ${APP_NAME}`;

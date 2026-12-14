@@ -62,6 +62,7 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
       cards: pickPerKey(lp.cards ?? {}, rp.cards ?? {}, betterCard),
       learned: { ...(rp.learned ?? {}), ...(lp.learned ?? {}) },
       newByDay,
+      prefer: newer.rep?.prefer ?? lp.prefer ?? {},
     },
     endgames: { cards: pickPerKey(le.cards ?? {}, re.cards ?? {}, betterCard), learned: { ...(re.learned ?? {}), ...(le.learned ?? {}) } },
     ratingHistory: byKey([...local.ratingHistory, ...r.ratingHistory], (x) => `${x.at}`).sort((a, b) => a.at - b.at).slice(-200),

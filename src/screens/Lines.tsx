@@ -1,6 +1,8 @@
 /**
  * "Mes ouvertures" (conclave idea 21) and "Finales théoriques" (idea 22): pick lines, learn them, review them
  * node by node. An error only sends back the position where it happened; the line then goes on.
+ * Openings: a new line is discovered by playing it (arrows), then replayed from memory until it is played clean.
+ * The quiz of an opening mixes positions of its learned lines.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Chess, type Move } from 'chess.js';
@@ -15,8 +17,8 @@ import { dayKey, settings, stats, updateStats } from '../lib/store';
 import { daysBetween } from '../lib/srs';
 import { loadSession, saveSession } from '../lib/session';
 import {
-  cardsOf, dueCount, earliestDue, endgameDrill, endgamesQueue, gradeNode, loadEndgames, loadOpening, loadOpeningIndex,
-  markLearned, myPlies, newToday, NEW_PER_DAY, nodeKey, openingDrill, openingsQueue, sanToUci,
+  activeLines, cardsOf, chosenMove, dueCount, earliestDue, endgameDrill, endgamesQueue, gradeNode, loadEndgames, loadOpening, loadOpeningIndex,
+  markLearned, myPlies, newToday, NEW_PER_DAY, nodeKey, openingDrill, openingsQueue, reachableChoices, sanToUci, setChoice, START_FEN,
   type Drill, type EndgamePos, type OpeningFile, type OpeningIndexItem, type QueueItem,
 } from '../lib/lines';
 
@@ -47,7 +49,7 @@ export function OpeningsScreen() {
   for (const id of chosen) {
     const f = files[id];
     if (!f) continue;
-    for (const l of f.lines) {
+    for (const l of activeLines(f)) {
       const { drill, state } = openingDrill(f, l);
       if (state === 'new' || state === 'extend') fresh++;
       if (state !== 'new' && dueCount(state === 'extend' ? { ...drill, upTo: l.base, from: 0 } : drill, today) > 0) due++;
@@ -82,9 +84,10 @@ export function OpeningsScreen() {
               <span class="muted">{meta?.color === 'b' ? 'Noirs' : 'Blancs'}</span>
             </div>
             {f && <ul class="ideas">{f.ideas.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+            {f && <Variants o={f} />}
             {!f ? <div class="spinner" /> : (
               <div class="line-list">
-                {f.lines.map((l) => {
+                {activeLines(f).map((l) => {
                   const { drill, state } = openingDrill(f, l);
                   const known = state === 'extend' ? { ...drill, upTo: l.base, from: 0 } : drill;
                   const d = state === 'new' ? 0 : dueCount(known);
@@ -102,12 +105,50 @@ export function OpeningsScreen() {
                 })}
               </div>
             )}
+            {f && (() => {
+              const known = activeLines(f).filter((l) => openingDrill(f, l).state !== 'new').length;
+              return known > 0
+                ? <a class="btn" href={`/openings/quiz?o=${encodeURIComponent(id)}`}>{known > 1 ? `Quiz : ${known} lignes apprises mélangées` : 'Quiz : 1 ligne apprise'}</a>
+                : <button class="btn" disabled title="Apprends d’abord une ligne de cette ouverture">Quiz (apprends d’abord une ligne)</button>;
+            })()}
             {meta && <a class="btn btn-ghost" href={`/openings/puzzles/${encodeURIComponent(meta.family)}`}>Les puzzles de cette ouverture</a>}
           </section>
         );
       })}
       <button class="btn btn-ghost" onClick={() => setPicking(true)}>Modifier mon répertoire</button>
     </Page>
+  );
+}
+
+const fmtMoves = (ms: string[]) => ms.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}.${m}` : m)).join(' ');
+const moveLabel = (ply: number, m: string) => (ply % 2 === 0 ? `${ply / 2 + 1}.${m}` : `${(ply + 1) / 2}…${m}`);
+
+/** My variants in an opening: at each branching, the move I play (the lines, reviews and quiz follow it). */
+function Variants({ o }: { o: OpeningFile }) {
+  const list = reachableChoices(o);
+  if (!list.length) return null;
+  const changed = list.filter((c) => chosenMove(o, c) !== c.def).length;
+  return (
+    <details class="variants">
+      <summary>Mes variantes <span class="muted">· {list.length} embranchement{list.length > 1 ? 's' : ''}{changed ? `, ${changed} personnalisé${changed > 1 ? 's' : ''}` : ''}</span></summary>
+      <p class="muted">Choisis ton coup à chaque embranchement : les lignes, les révisions et le quiz suivent ton choix. Ce que tu as appris est gardé si tu changes d’avis.</p>
+      {list.map((c) => {
+        const at = c.at.split(' ');
+        const cur = chosenMove(o, c);
+        return (
+          <div class="variant-choice" key={c.at}>
+            <small class="muted num">Après {fmtMoves(at)}</small>
+            <div class="seg seg-sm" role="group" aria-label={`Ton coup après ${fmtMoves(at)}`}>
+              {c.options.map((x) => (
+                <button key={x.move} aria-pressed={x.move === cur} onClick={() => setChoice(o, c, x.move)} title={x.name || undefined}>
+                  {moveLabel(at.length, x.move)} <span class="share">{x.share} %</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </details>
   );
 }
 
@@ -205,7 +246,7 @@ function Page({ title, children }: { title: string; children: any }) {
 
 /* ======================= Line trainer ======================= */
 
-type Phase = 'loading' | 'intro' | 'demo' | 'opp' | 'play' | 'wrong' | 'lineDone' | 'done' | 'empty' | 'error';
+type Phase = 'loading' | 'intro' | 'demo' | 'guide' | 'opp' | 'play' | 'wrong' | 'lineDone' | 'done' | 'empty' | 'error';
 
 export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
   const q = useMemo(query, []);
@@ -228,13 +269,19 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
   const cur = useRef<QueueItem | null>(null);
   const graded = useRef(new Set<number>());
   const timers = useRef<number[]>([]);
+  /** Discovery of an opening line: what to do once the user has played the arrow's move. */
+  const guideNext = useRef<((m: Move) => void) | null>(null);
+  /** Openings are discovered by playing them (only the arrow is shown); endgames are still watched. */
+  const guided = kind === 'openings';
   const token = useRef(0);
   const later = (ms: number, f: () => void) => { const t = token.current; timers.current.push(window.setTimeout(() => { if (t === token.current) f(); }, ms)); };
-  const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; token.current++; };
+  const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; token.current++; guideNext.current = null; };
   useEffect(() => () => clear(), []);
 
   const item = queue[idx];
   const d = item?.drill;
+  /** Learning an opening line: an error in the replay sends you back to its first move, until it is played clean. */
+  const strict = guided && item?.mode === 'learn';
 
   useEffect(() => {
     const line = q.get('line');
@@ -304,7 +351,8 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
     });
   };
 
-  /** Learning: watch the line first, with its ideas. An extension replays the known part quickly. */
+  /** Learning: discover the line first, with its ideas. An extension replays the known part quickly.
+   *  Openings: the opponent's moves are played, mine are only shown by an arrow and I play them myself. */
   const demo = () => {
     if (!d) return;
     reset(d);
@@ -315,6 +363,22 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
       const mine = isMine(p);
       const uci = sanToUci(chess.current.fen(), d.moves[p]);
       if (mine && uci && !fast) setArrows([{ from: uci.slice(0, 2), to: uci.slice(2, 4), color: 'green' }]);
+      if (guided && mine && uci && !fast) {
+        // wait for the user to play the arrow
+        setPly(p);
+        guideNext.current = (m) => {
+          guideNext.current = null;
+          sound(m);
+          show(m);
+          setBadge({ sq: m.to, kind: 'good' });
+          setPly(p + 1);
+          setArrows([]);
+          setPhase('demo');
+          later(380, () => { setBadge(null); step(p + 1); });
+        };
+        setPhase('guide');
+        return;
+      }
       later(fast ? 120 : mine ? 700 : 550, () => {
         const m = chess.current.move(d.moves[p]);
         sound(m);
@@ -329,7 +393,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
 
   /** Starts the "à toi" part right away (skips the rest of the demo). */
   const skipDemo = () => {
-    if (!d || phaseRef.current !== 'demo') return;
+    if (!d || (phaseRef.current !== 'demo' && phaseRef.current !== 'guide')) return;
     reset(d);
     setPhase('opp');
     later(250, () => advance(d, 0));
@@ -345,7 +409,35 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
     if (!errors.current.size) flash('green');
   };
 
+  /** Discovery: only the arrow's move is accepted, a wrong one just bounces back (nothing is graded). */
+  const onGuideMove = (uci: string) => {
+    if (!d || !guideNext.current) return;
+    const ref = sanToUci(chess.current.fen(), d.moves[ply]);
+    if (uci === ref || (ref && uci.slice(0, 4) === ref.slice(0, 4) && ref.length === 5 && uci.length === 4)) {
+      guideNext.current(chess.current.move(d.moves[ply]));
+      return;
+    }
+    let m: Move | null = null;
+    try { m = chess.current.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: (uci[4] as any) || undefined }); } catch { return; }
+    show(m);
+    setBadge({ sq: m.to, kind: 'bad' });
+    setShake((x) => x + 1);
+    play('wrong');
+    if (settings.value.haptics) vibrate([40, 40, 80]);
+    const resume = guideNext.current;
+    guideNext.current = null;
+    setPhase('demo');
+    later(500, () => {
+      chess.current.undo();
+      show(chess.current.history({ verbose: true }).at(-1) ?? null);
+      setBadge(null);
+      guideNext.current = resume;
+      setPhase('guide');
+    });
+  };
+
   const onMove = (uci: string) => {
+    if (phaseRef.current === 'guide') { onGuideMove(uci); return; }
     if (!d || phaseRef.current !== 'play' || !isMine(ply) || chess.current.turn() !== d.color) return;
     const before = chess.current.fen();
     const ref = sanToUci(before, d.moves[ply]);
@@ -400,7 +492,9 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
       show(prev);
       setBadge(null);
       if (ref) setArrows([{ from: ref.slice(0, 2), to: ref.slice(2, 4), color: 'green' }]);
-      setPhase('play');
+      if (!strict) { setPhase('play'); return; }
+      // the right move stays shown a moment, then the line starts over from its first move
+      later(1600, () => { reset(d); setPhase('opp'); later(400, () => advance(d, 0)); });
     });
   };
 
@@ -456,7 +550,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
   const doneNodes = d ? myPlies(d, Math.min(ply, d.upTo), item.mode === 'learn' ? d.from : 0).length : 0;
   const cards = cardsOf(kind);
   const nodeState = d && isMine(ply) ? cards[nodeKey(d, ply)] : undefined;
-  const movable = phase === 'play' && !!d && isMine(ply) && ply < d.upTo;
+  const movable = (phase === 'play' || phase === 'guide') && !!d && isMine(ply) && ply < d.upTo;
   const moveNo = d ? (() => { const c = new Chess(d.fen); return c.moveNumber(); })() : 1;
   const sanList = d ? d.moves.slice(0, Math.min(ply, d.upTo)) : [];
   const startBlack = d?.fen.split(' ')[1] === 'b';
@@ -500,28 +594,31 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
           )}
           {/* fixed-height zone above the board on phones: its text scrolls, the board never moves */}
           <div class="line-info">
-            <div class={`status ${phase === 'wrong' ? 'bad' : phase === 'lineDone' ? 'gold' : phase === 'demo' ? 'info' : ''}`} aria-live="polite">
+            <div class={`status ${phase === 'wrong' ? 'bad' : phase === 'lineDone' ? 'gold' : phase === 'demo' || phase === 'guide' ? 'info' : ''}`} aria-live="polite">
               <div class={`turn-dot ${d?.color ?? 'w'}`} />
               <div class="status-anim" key={phase + ply}>
                 <h3>
                   {phase === 'intro' ? (d && d.from > 0 ? 'La ligne s’allonge' : kind === 'endgames' ? 'Nouvelle finale' : 'Nouvelle ligne')
-                    : phase === 'demo' ? 'Regarde la ligne'
-                    : phase === 'wrong' ? 'Pas cette fois'
+                    : phase === 'guide' ? 'Joue la flèche verte'
+                    : phase === 'demo' ? (guided ? 'Découverte de la ligne' : 'Regarde la ligne')
+                    : phase === 'wrong' ? (strict ? 'Raté : on recommence' : 'Pas cette fois')
                     : phase === 'lineDone' ? (errors.current.size ? 'Ligne terminée' : 'Parfait !')
                     : movable ? 'À toi' : 'L’adversaire joue…'}
                 </h3>
                 <p>
-                  {phase === 'intro' ? 'Lis les idées, regarde la ligne, puis rejoue-la toi-même.'
-                    : phase === 'demo' ? 'Les flèches vertes montrent tes coups.'
-                    : phase === 'wrong' ? 'Seule cette position revient demain. Joue la flèche verte.'
+                  {phase === 'intro' ? (guided ? 'Lis les idées, joue la ligne en suivant les flèches, puis rejoue-la de mémoire sans faute.' : 'Lis les idées, regarde la ligne, puis rejoue-la toi-même.')
+                    : phase === 'guide' ? 'Déplace la pièce indiquée. Ici, les erreurs ne comptent pas.'
+                    : phase === 'demo' ? (guided ? 'L’adversaire répond, la flèche te montrera ton prochain coup.' : 'Les flèches vertes montrent tes coups.')
+                    : phase === 'wrong' ? (strict ? 'La flèche montre le bon coup. Rejoue la ligne depuis le début, sans faute.' : 'Seule cette position revient demain. Joue la flèche verte.')
                     : phase === 'lineDone' ? (item.mode === 'learn' ? 'Elle revient demain, puis de plus en plus rarement.' : errors.current.size ? `${errors.current.size} position${errors.current.size > 1 ? 's' : ''} à revoir demain.` : 'Chaque position repart pour un intervalle plus long.')
+                    : movable && strict && errors.current.size ? 'Rejoue toute la ligne sans faute pour la valider'
                     : movable ? (kind === 'endgames' ? (d?.goal === 'win' ? 'Joue le coup de la méthode' : 'Trouve le coup qui tient la nulle') : 'Joue le coup de ton répertoire')
                     : ''}
                   {movable && nodeState && nodeState.due > dayKey() && item.mode === 'review' ? ' (déjà su : une erreur le ferait revenir)' : ''}
                 </p>
               </div>
             </div>
-            {(phase === 'intro' || phase === 'demo' || phase === 'lineDone') && d && (
+            {(phase === 'intro' || phase === 'demo' || phase === 'guide' || phase === 'lineDone') && d && (
               <div class="side-card idea-card">
                 <h4><IconBulb />Les idées</h4>
                 <ul class="ideas">{d.ideas.map((t, i) => <li key={i}>{t}</li>)}</ul>
@@ -538,8 +635,8 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
             )}
           </div>
           <div class="game-actions">
-            {phase === 'intro' && <button class="btn btn-primary btn-lg" onClick={demo} autoFocus><IconNext />Voir la ligne</button>}
-            {phase === 'demo' && <button class="btn btn-lg" onClick={skipDemo}><IconNext />À moi de jouer</button>}
+            {phase === 'intro' && <button class="btn btn-primary btn-lg" onClick={demo} autoFocus><IconNext />{guided ? 'Découvrir la ligne' : 'Voir la ligne'}</button>}
+            {(phase === 'demo' || phase === 'guide') && <button class="btn btn-lg" onClick={skipDemo}><IconNext />À moi de jouer</button>}
             {phase === 'lineDone' && (
               <>
                 {kind === 'openings' && d?.family && !fromSession && <a class="btn btn-lg" href={`/openings/puzzles/${encodeURIComponent(d.family)}`}>Ses puzzles</a>}
@@ -547,6 +644,295 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
                 <button class="btn btn-primary btn-lg pulse" onClick={next} autoFocus><IconNext />{idx + 1 < queue.length ? (kind === 'endgames' ? 'Finale suivante' : 'Ligne suivante') : 'Terminer'}</button>
               </>
             )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ======================= Opening quiz ======================= */
+
+/** Positions per quiz. */
+const QUIZ_LEN = 8;
+interface QuizLine { drill: Drill; upTo: number }
+interface QuizQ { start: number; line: QuizLine }
+type QuizPhase = 'loading' | 'play' | 'opp' | 'wrong' | 'qDone' | 'done' | 'empty' | 'error';
+
+/** Questions of a quiz: random positions (my move) of learned lines, never the same line twice in a row. */
+function quizQuestions(lines: QuizLine[], n = QUIZ_LEN): QuizQ[] {
+  const out: QuizQ[] = [];
+  let prev: QuizLine | null = null;
+  for (let i = 0; i < n; i++) {
+    const pool = lines.length > 1 ? lines.filter((l) => l !== prev) : lines;
+    const line = pool[Math.floor(Math.random() * pool.length)];
+    const plies = myPlies(line.drill, line.upTo);
+    // not the very start position: the quiz drops you in the middle of a line
+    const deep = plies.filter((p) => p >= 2);
+    const from = deep.length ? deep : plies;
+    out.push({ line, start: from[Math.floor(Math.random() * from.length)] });
+    prev = line;
+  }
+  return out;
+}
+
+/**
+ * Quiz of one opening: positions taken at random from the lines already learned, mixed together.
+ * From each one, play the rest of the line; the opponent may answer with any learned line that goes through the position.
+ * A mistake sends that position back to tomorrow, as in a review.
+ */
+export function OpeningQuiz() {
+  const q = useMemo(query, []);
+  const oid = q.get('o') ?? '';
+  const [opening, setOpening] = useState<OpeningFile | null>(null);
+  const [lines, setLines] = useState<QuizLine[]>([]);
+  const [qs, setQsS] = useState<QuizQ[]>([]);
+  const [qi, setQiS] = useState(0);
+  const qsRef = useRef<QuizQ[]>([]);
+  const qiRef = useRef(0);
+  const setQs = (l: QuizQ[]) => { qsRef.current = l; setQsS(l); };
+  const setQi = (i: number) => { qiRef.current = i; setQiS(i); };
+  const [phase, setPhaseS] = useState<QuizPhase>('loading');
+  const phaseRef = useRef<QuizPhase>('loading');
+  const setPhase = (p: QuizPhase) => { phaseRef.current = p; setPhaseS(p); };
+  const [fen, setFen] = useState(START_FEN);
+  const [lastMove, setLastMove] = useState<[string, string] | null>(null);
+  const [arrows, setArrows] = useState<Arrow[]>([]);
+  const [badge, setBadge] = useState<{ sq: string; kind: 'good' | 'bad' | 'win' } | null>(null);
+  const [shake, setShake] = useState(0);
+  const [hist, setHist] = useState<string[]>([]);
+  const [results, setResults] = useState<boolean[]>([]);
+  const chess = useRef(new Chess());
+  /** The line being followed (it can switch to another learned line through the same position). */
+  const curLine = useRef<QuizLine | null>(null);
+  const missed = useRef(false);
+  const timers = useRef<number[]>([]);
+  const token = useRef(0);
+  const later = (ms: number, f: () => void) => { const t = token.current; timers.current.push(window.setTimeout(() => { if (t === token.current) f(); }, ms)); };
+  const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; token.current++; };
+  useEffect(() => () => clear(), []);
+
+  useEffect(() => {
+    loadOpening(oid).then((o) => {
+      setOpening(o);
+      const ls: QuizLine[] = [];
+      for (const l of activeLines(o)) {
+        const { drill, state } = openingDrill(o, l);
+        if (state === 'new') continue;
+        // an extension not learned yet: only its base is known
+        ls.push({ drill, upTo: state === 'extend' ? l.base : drill.upTo });
+      }
+      setLines(ls);
+      if (!ls.length) { setPhase('empty'); return; }
+      const list = quizQuestions(ls);
+      setQs(list);
+      begin(list[0]);
+    }).catch(() => setPhase('error'));
+  }, []);
+
+  const color = opening?.color ?? 'w';
+  const show = (m: Move | null) => {
+    setFen(chess.current.fen());
+    setLastMove(m ? [m.from, m.to] : null);
+    setHist(chess.current.history());
+  };
+  const sound = (m: Move | null) => {
+    if (!m) return;
+    if (m.san.includes('+') || m.san.includes('#')) play('check');
+    else if (m.captured) play('capture');
+    else play('move');
+  };
+  /** Learned lines that go through the current position and continue after it. */
+  const through = () => {
+    const h = chess.current.history();
+    return lines.filter((l) => l.upTo > h.length && h.every((m, i) => l.drill.moves[i] === m));
+  };
+
+  const begin = (qq: QuizQ) => {
+    clear();
+    curLine.current = qq.line;
+    missed.current = false;
+    chess.current = new Chess(START_FEN);
+    let m: Move | null = null;
+    for (let i = 0; i < qq.start; i++) m = chess.current.move(qq.line.drill.moves[i]);
+    setArrows([]);
+    setBadge(null);
+    show(m);
+    setPhase('play');
+  };
+
+  const finishQ = () => {
+    setResults((r) => [...r, !missed.current]);
+    setPhase('qDone');
+    play(missed.current ? 'correct' : 'solved');
+    later(missed.current ? 1300 : 900, nextQ);
+  };
+  const nextQ = () => {
+    const n = qiRef.current + 1;
+    setQi(n);
+    if (n < qsRef.current.length) begin(qsRef.current[n]);
+    else setPhase('done');
+  };
+
+  /** After my move: the line ends, or the opponent answers with one of the learned lines. */
+  const reply = () => {
+    const ply = chess.current.history().length;
+    if (ply >= curLine.current!.upTo) { finishQ(); return; }
+    const opts = through();
+    if (!opts.length) { finishQ(); return; }
+    setPhase('opp');
+    later(reduced() ? 150 : 480, () => {
+      const pick = opts[Math.floor(Math.random() * opts.length)];
+      curLine.current = pick;
+      const m = chess.current.move(pick.drill.moves[ply]);
+      sound(m);
+      show(m);
+      setBadge(null);
+      if (ply + 1 >= pick.upTo) { finishQ(); return; }
+      setPhase('play');
+    });
+  };
+
+  const onMove = (uci: string) => {
+    if (phaseRef.current !== 'play' || chess.current.turn() !== color) return;
+    const before = chess.current.fen();
+    const ply = chess.current.history().length;
+    const opts = through();
+    const same = (ref: string | null) => !!ref && (uci === ref || (uci.slice(0, 4) === ref.slice(0, 4) && ref.length === 5 && uci.length === 4));
+    const ok = opts.filter((l) => same(sanToUci(before, l.drill.moves[ply])));
+    if (ok.length) {
+      if (!ok.includes(curLine.current!)) curLine.current = ok[Math.floor(Math.random() * ok.length)];
+      const m = chess.current.move(curLine.current!.drill.moves[ply]);
+      if (!missed.current) gradeNode(curLine.current!.drill, ply, 'ok');
+      sound(m);
+      show(m);
+      setBadge({ sq: m.to, kind: 'good' });
+      setArrows([]);
+      reply();
+      return;
+    }
+    let m: Move | null = null;
+    try { m = chess.current.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: (uci[4] as any) || undefined }); } catch { return; }
+    show(m);
+    setBadge({ sq: m.to, kind: 'bad' });
+    setShake((x) => x + 1);
+    play('wrong');
+    flash('red');
+    if (settings.value.haptics) vibrate([40, 40, 80]);
+    if (!missed.current) gradeNode(curLine.current!.drill, ply, 'fail');
+    missed.current = true;
+    setPhase('wrong');
+    later(700, () => {
+      chess.current.undo();
+      show(chess.current.history({ verbose: true }).at(-1) ?? null);
+      setBadge(null);
+      const ref = sanToUci(chess.current.fen(), curLine.current!.drill.moves[ply]);
+      if (ref) setArrows([{ from: ref.slice(0, 2), to: ref.slice(2, 4), color: 'green' }]);
+      setPhase('play');
+    });
+  };
+
+  const restart = () => { const list = quizQuestions(lines); setQs(list); setQi(0); setResults([]); begin(list[0]); };
+
+  const marks = useMemo(() => {
+    const mk: Record<string, Mark> = {};
+    const c = checkSquare(fen);
+    if (c) mk[c] = 'check';
+    if (badge?.kind === 'bad') mk[badge.sq] = 'bad';
+    else if (badge) mk[badge.sq] = 'good';
+    return mk;
+  }, [fen, badge]);
+
+  const title = opening?.name ?? 'Quiz';
+  if (phase === 'empty' || phase === 'error' || phase === 'done') {
+    const good = results.filter(Boolean).length;
+    return (
+      <div class="page">
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/openings')}><IconBack /></button><h1>Quiz · {title}</h1></div>
+        <div class="card empty">
+          <div class="session-done-mascot"><Mascot theme="sacrifice" size={110} /></div>
+          <h2>{phase === 'done' ? `${good} / ${results.length}` : phase === 'empty' ? 'Rien à demander' : 'Oups'}</h2>
+          <p>{phase === 'error' ? 'Impossible de charger l’ouverture. Vérifie ta connexion.'
+            : phase === 'empty' ? 'Apprends d’abord une ligne de cette ouverture : le quiz pioche dans les lignes déjà apprises.'
+            : good === results.length ? 'Sans faute : ces lignes sont bien en mémoire.'
+            : results.length - good > 1 ? `${results.length - good} positions ratées : elles reviennent demain dans tes révisions.` : '1 position ratée : elle revient demain dans tes révisions.'}</p>
+          <div class="row-center">
+            {phase === 'done' && <button class="btn" onClick={restart}><IconReplay />Un autre quiz</button>}
+            <a class="btn btn-primary" href="/openings">Retour</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const movable = phase === 'play' && chess.current.turn() === color;
+  return (
+    <div class="game line-game">
+      <div class="board-wrap">
+        <Board
+          fen={fen}
+          boardKey={`quiz:${qi}`}
+          orientation={color}
+          movable={movable}
+          lastMove={lastMove}
+          marks={marks}
+          badge={badge}
+          arrows={arrows}
+          shake={shake}
+          autoQueen={settings.value.autoQueen}
+          coords={settings.value.coords}
+          showLegal={settings.value.showLegal}
+          onMove={onMove}
+        />
+        {phase === 'loading' && <div class="board-loading"><div class="spinner" /></div>}
+      </div>
+      <div class="game-side">
+        <div class="game-top">
+          <button class="icon-btn" aria-label="Retour" onClick={() => navigate('/openings')}><IconBack /></button>
+          <div style={{ minWidth: 0 }}>
+            <div class="title">{title}</div>
+            <div class="muted ellipsis" style={{ fontSize: '12px', fontWeight: 600 }}>{lines.length > 1 ? `${lines.length} lignes apprises mélangées` : '1 ligne apprise'}</div>
+          </div>
+          <div class="spacer" />
+          <span class="chip chip-gold">Quiz</span>
+        </div>
+        <div class="game-panel">
+          {qs.length > 0 && (
+            <div class="session-progress" aria-label={`Position ${Math.min(qi + 1, qs.length)} sur ${qs.length}`}>
+              <div class="bar"><i style={{ width: `${Math.round((results.length / qs.length) * 100)}%` }} /></div>
+              <span class="num">{Math.min(qi + 1, qs.length)}/{qs.length}</span>
+            </div>
+          )}
+          <div class="line-info">
+            <div class={`status ${phase === 'wrong' ? 'bad' : phase === 'qDone' ? 'gold' : ''}`} aria-live="polite">
+              <div class={`turn-dot ${color}`} />
+              <div class="status-anim" key={phase + hist.length}>
+                <h3>
+                  {phase === 'wrong' ? 'Pas cette fois'
+                    : phase === 'qDone' ? (missed.current ? 'Fin de la ligne' : 'Bravo !')
+                    : movable ? (missed.current ? 'Joue la flèche verte' : 'Quelle est la suite ?')
+                    : 'L’adversaire joue…'}
+                </h3>
+                <p>
+                  {phase === 'wrong' ? 'Cette position reviendra demain dans tes révisions.'
+                    : phase === 'qDone' ? 'Position suivante…'
+                    : movable ? 'Joue les coups de ton répertoire jusqu’au bout de la ligne.'
+                    : ''}
+                </p>
+              </div>
+            </div>
+            {hist.length > 0 && (
+              <div class="movelist num" aria-label="Coups joués">
+                {hist.map((m, i) => {
+                  const white = i % 2 === 0;
+                  const mine = (i % 2 === 0 ? 'w' : 'b') === color;
+                  return <span key={i} class={mine ? 'mine' : ''}>{white ? `${Math.floor(i / 2) + 1}.` : ''}{m} </span>;
+                })}
+              </div>
+            )}
+          </div>
+          <div class="game-actions">
+            {phase === 'qDone' && <button class="btn btn-primary btn-lg" onClick={() => { clear(); nextQ(); }} autoFocus><IconNext />Suivante</button>}
           </div>
         </div>
       </div>

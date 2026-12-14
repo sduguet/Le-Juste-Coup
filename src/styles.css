@@ -1600,3 +1600,14 @@ ul.ideas li::before { content: ""; position: absolute; left: 3px; top: .5em; wid
   .scan-loader i, .scan-bar i, .dot-pulse { animation: none; }
 }
 .game-ctx .san { display: inline; border: 0; box-shadow: none; background: none; padding: 0 0 0 2px; margin: 0; animation: none; font: inherit; font-weight: 800; color: var(--red); }
+
+/* opening variants: my move at each branching */
+.variants { border: 2px dashed var(--border); border-radius: 8px; padding: 10px 12px; }
+.variants > summary { cursor: pointer; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
+.variants > p { margin: 8px 0 4px; font-size: 13px; }
+.variant-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 1px dashed var(--border); }
+.variant-choice:first-of-type { border-top: 0; }
+.variant-choice > small { flex: 1 1 220px; }
+.variant-choice .seg { flex-wrap: wrap; }
+.variant-choice .seg button { text-transform: none; letter-spacing: 0; font-size: 14px; }
+.variant-choice .seg .share { font-size: 11px; font-weight: 700; opacity: .7; }

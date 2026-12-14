@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board } from '../components/Board';
 import { MascotPop } from '../components/MascotPop';
 import { Mascot } from '../components/Mascot';
-import { Status, useKey } from '../components/GameBits';
+import { lichessAnalysis, Status, useKey } from '../components/GameBits';
 import { IconBack, IconBulb, IconEye, IconExternal, IconNext, IconReplay, IconTarget } from '../components/Icons';
 import { flash, toast } from '../components/Fx';
 import { usePuzzle } from '../hooks/usePuzzle';
@@ -27,12 +27,10 @@ import {
 
 export type { TrainerSource };
 
-/** First hint (conclave idea 10): the thinking routine, never the motif. */
-const ROUTINE = 'Passe en revue les échecs, les prises et les menaces, pour les deux camps.';
+/** First hint: the theme of the puzzle (when it has no known motif, the thinking routine). */
+const ROUTINE = 'Pas de motif précis : passe en revue les échecs, les prises et les menaces, pour les deux camps.';
 const BLIND_KEY = 'ljc:blind';
 
-const lichessAnalysis = (fen: string, color: 'w' | 'b') =>
-  `https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}?color=${color === 'w' ? 'white' : 'black'}`;
 
 export function Trainer({ source }: { source: TrainerSource }) {
   const cat = source.kind === 'theme' ? getCategory(source.cat) : undefined;
@@ -209,7 +207,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
   const found = source.kind === 'games' ? scan.value.found : 0;
   useEffect(() => { if (empty && found > 0) load(); }, [found]);
 
-  /** Hints (conclave idea 10): 1 the routine (half a miss), 2 the start square, 3 the solution. */
+  /** Hints (conclave idea 10): 1 the theme (half a miss), 2 the start square, 3 the solution. */
   const onHint = () => {
     if (!pz.puzzle || pz.phase !== 'player') return;
     const lv = hintRef.current + 1;
@@ -358,7 +356,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
   const motifs = p ? p.themes.filter((t) => MOTIF_PRIORITY.includes(t)).map((t) => TAG_LABELS[t]).filter(Boolean).slice(0, 3).join(' · ') : '';
   const revealed = done || pz.phase === 'solved';
   // hidden or unknown motif: no cell at all rather than a "?"
-  const themeCell: string | null = !p ? '—' : revealed ? motifs || cat?.name || null : item?.hide ? null : cat?.name ?? null;
+  const themeCell: string | null = !p ? '—' : revealed || hintLevel >= 1 ? motifs || cat?.name || null : item?.hide ? null : cat?.name ?? null;
 
   const reviewSub = () => {
     const id = item?.reviewOf;
@@ -373,7 +371,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
   const solvedSub = item?.mode === 'review'
     ? reviewSub()
     : outcome === 1 ? (item?.rated ? 'Du premier coup, sans indice' : item?.mode === 'learn' ? 'Mode Apprendre : classement inchangé' : 'Déjà vu : classement inchangé')
-      : outcome === 0.5 ? 'Avec la routine : compté à moitié' : hintLevel > 1 ? 'Indice utilisé : compté comme raté' : 'Après une erreur : compté comme raté';
+      : outcome === 0.5 ? 'Avec le thème : compté à moitié' : hintLevel > 1 ? 'Indice utilisé : compté comme raté' : 'Après une erreur : compté comme raté';
   const failedSub = item?.mode === 'review' ? 'Ce démon reviendra demain' : 'À toi de la rejouer juste après';
 
   const fenSolve = revealed ? pz.solveFen() : null;
@@ -486,8 +484,8 @@ export function Trainer({ source }: { source: TrainerSource }) {
             <div class="hint-card" key={hintLevel} role="status">
               <IconBulb />
               <div>
-                <b>{hintLevel === 1 ? 'Ta routine' : hintLevel === 2 ? 'Case de départ' : 'Solution'}</b>
-                <p>{hintLevel === 1 ? ROUTINE : hintLevel === 2 ? 'La pièce à jouer est surlignée.' : 'Regarde bien la ligne.'}</p>
+                <b>{hintLevel === 1 ? (motifs ? 'Le thème' : 'Ta routine') : hintLevel === 2 ? 'Case de départ' : 'Solution'}</b>
+                <p>{hintLevel === 1 ? motifs || ROUTINE : hintLevel === 2 ? 'La pièce à jouer est surlignée.' : 'Regarde bien la ligne.'}</p>
               </div>
             </div>
           )}

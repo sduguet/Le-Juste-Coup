@@ -88,6 +88,8 @@ export interface Repertoire {
   learned: Record<string, string>;
   /** New lines started per day (max 3). */
   newByDay: Record<string, number>;
+  /** My move at the variant choices of an opening ("opening id|moves before" → my move); absent: the default move. */
+  prefer?: Record<string, string>;
 }
 
 const KEY = 'ljc:v1';

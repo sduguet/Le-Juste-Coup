@@ -16,7 +16,9 @@ export const EXTEND_STEP = 2;
 
 export interface OpeningIndexItem { id: string; name: string; color: 'w' | 'b'; family: string; lines: number; desc: string }
 export interface OpeningLine { id: string; name: string; eco: string; moves: string[]; base: number; share: number; ideas: string[] }
-export interface OpeningFile { id: string; name: string; color: 'w' | 'b'; family: string; ideas: string[]; lines: OpeningLine[] }
+/** A variant choice: a position where I can play another move than the default one (each option has its own lines). */
+export interface OpeningChoice { at: string; def: string; options: { move: string; share: number; name: string }[] }
+export interface OpeningFile { id: string; name: string; color: 'w' | 'b'; family: string; ideas: string[]; lines: OpeningLine[]; choices?: OpeningChoice[] }
 export interface EndgamePos { id: string; name: string; group: string; goal: 'win' | 'draw'; fen: string; color: 'w' | 'b'; moves: string[]; alts: Record<string, string[]>; ideas: string[] }
 
 export type LineKind = 'openings' | 'endgames';
@@ -123,6 +125,38 @@ export function markLearned(d: Drill, errors: Set<number>) {
   });
 }
 
+/* ---------- variants ---------- */
+
+const prefKey = (o: Pick<OpeningFile, 'id'>, c: OpeningChoice) => `${o.id}|${c.at}`;
+const split = (s: string) => (s ? s.split(' ') : []);
+/** My move at a choice: the one I picked, else the default. */
+export function chosenMove(o: OpeningFile, c: OpeningChoice): string {
+  const m = stats.value.rep?.prefer?.[prefKey(o, c)];
+  return m && c.options.some((x) => x.move === m) ? m : c.def;
+}
+/** Does this sequence follow my choices (at every choice it goes through)? */
+function follows(o: OpeningFile, moves: string[], except?: OpeningChoice): boolean {
+  return (o.choices ?? []).every((c) => {
+    if (c === except) return true;
+    const at = split(c.at);
+    if (moves.length <= at.length || !at.every((m, i) => moves[i] === m)) return true;
+    return moves[at.length] === chosenMove(o, c);
+  });
+}
+/** The lines of my repertoire in this opening: those that follow my variant choices. */
+export const activeLines = (o: OpeningFile): OpeningLine[] => o.lines.filter((l) => follows(o, l.moves));
+/** The choices I can meet: their position follows my other choices. */
+export const reachableChoices = (o: OpeningFile): OpeningChoice[] =>
+  (o.choices ?? []).filter((c) => follows(o, split(c.at), c)).sort((a, b) => split(a.at).length - split(b.at).length || a.at.localeCompare(b.at));
+export function setChoice(o: OpeningFile, c: OpeningChoice, move: string) {
+  updateStats((s) => {
+    const prefer = { ...(s.rep.prefer ?? {}) };
+    if (move === c.def) delete prefer[prefKey(o, c)];
+    else prefer[prefKey(o, c)] = move;
+    return { rep: { ...s.rep, prefer } };
+  });
+}
+
 /* ---------- drills ---------- */
 
 export function openingDrill(o: OpeningFile, l: OpeningLine): { drill: Drill; state: 'new' | 'extend' | 'learned' } {
@@ -166,7 +200,7 @@ export async function openingsQueue(opts: { maxReview?: number; maxNew?: number;
   const fresh: QueueItem[] = [];
   for (const o of files) {
     if (!o) continue;
-    for (const l of o.lines) {
+    for (const l of activeLines(o)) {
       const { drill, state } = openingDrill(o, l);
       if (state === 'new' || state === 'extend') fresh.push({ drill, mode: 'learn' });
       // an extension is learned on top of a known base: review the base too if due

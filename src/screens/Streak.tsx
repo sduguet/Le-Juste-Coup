@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Board } from '../components/Board';
 import { MascotPop } from '../components/MascotPop';
-import { Hearts, Status, useCountUp, useKey } from '../components/GameBits';
-import { IconClose, IconNext, IconReplay, IconTarget } from '../components/Icons';
+import { Hearts, lichessAnalysis, Status, useCountUp, useKey } from '../components/GameBits';
+import { IconClose, IconExternal, IconNext, IconReplay, IconTarget } from '../components/Icons';
 import { confetti, flash, toast } from '../components/Fx';
 import { usePuzzle } from '../hooks/usePuzzle';
 import { pickStreakPuzzle, prefetchBand } from '../lib/puzzles';
@@ -12,7 +12,7 @@ import { markSeen, seenReady } from '../lib/seen';
 import { mainTheme, TAG_LABELS } from '../lib/categories';
 import { play, vibrate } from '../lib/sound';
 import { navigate } from '../lib/router';
-import type { Puzzle } from '../lib/puzzle-engine';
+import { PuzzleEngine, type Puzzle } from '../lib/puzzle-engine';
 import { logAttempt } from '../lib/journal';
 import { expectedScore, perfLabel, perfScore, reliable } from '../lib/perf';
 import { categoryOfMotif } from '../lib/training';
@@ -175,6 +175,8 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
 
   const failedNext = (pz.phase === 'failed' || pz.phase === 'replay') && lives > 0;
   const color = pz.playerColor;
+  // a missed puzzle can be studied on Lichess before going on
+  const fenSolve = pz.phase === 'failed' || pz.phase === 'replay' ? pz.solveFen() : null;
 
   return (
     <div class="game">
@@ -228,6 +230,11 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
               failedSub: lives > 0 ? 'Prêt pour le suivant ?' : 'Voyons ton bilan…',
             }}
           />
+          {fenSolve && (
+            <div class="puzzle-links">
+              <a href={lichessAnalysis(fenSolve, color)} target="_blank" rel="noopener noreferrer"><IconExternal />Analyser sur Lichess</a>
+            </div>
+          )}
           <div class="side-card only-desktop">
             <h4>Cette partie</h4>
             <div class="side-stats">
@@ -274,6 +281,13 @@ function StreakRun({ onRestart }: { onRestart: () => void }) {
   );
 }
 
+/** Lichess analysis of a puzzle, on the position the player had to solve. */
+function analysisOf(p: Puzzle): string {
+  const e = new PuzzleEngine(p);
+  e.playOpponent();
+  return lichessAnalysis(e.fen, e.fen.split(' ')[1] === 'b' ? 'b' : 'w');
+}
+
 function EndModal({ score, best0, maxDiff, missed, onReplay }: { score: number; best0: number; maxDiff: number; missed: Puzzle[]; onReplay: () => void }) {
   const shown = useCountUp(score, Math.min(1400, 300 + score * 60));
   const record = score > best0 && score > 0;
@@ -305,6 +319,7 @@ function EndModal({ score, best0, maxDiff, missed, onReplay }: { score: number; 
             <b>{TAG_LABELS[breakMotif] ?? breakMotif}</b>
             {breakRate && <span class="muted">{breakRate}</span>}
             {breakCat && <button class="btn btn-blue" onClick={() => navigate(`/themes/${breakCat}`)}>S’entraîner : {getCategory(breakCat)?.name}</button>}
+            {last && <div class="puzzle-links"><a href={analysisOf(last)} target="_blank" rel="noopener noreferrer"><IconExternal />Analyser ce puzzle sur Lichess</a></div>}
           </div>
         )}
         {themes.length > 1 && (

@@ -82,6 +82,10 @@ export function Status({ phase, color, goodMove, loading, error, extra }: {
   );
 }
 
+/** Lichess analysis board on a position, seen from the player's side. */
+export const lichessAnalysis = (fen: string, color: 'w' | 'b') =>
+  `https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}?color=${color === 'w' ? 'white' : 'black'}`;
+
 export function useKey(handler: (e: KeyboardEvent) => void) {
   const h = useRef(handler);
   h.current = handler;
