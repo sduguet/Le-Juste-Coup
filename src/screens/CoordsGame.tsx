@@ -146,7 +146,7 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
       setMarks({ [t.sq]: 'lit' });
     }
     shownAt.current = performance.now();
-    setSay(cfg.mode === 'find' ? `Case ${t.sq}` : cfg.mode === 'line' ? lineLabel(t.line!) : cfg.mode === 'color' ? `${t.sq} : claire ou sombre ?` : 'Quelle est cette case ?');
+    setSay(cfg.mode === 'find' ? `Case ${t.sq}` : cfg.mode === 'line' ? lineLabel(t.line!) : cfg.mode === 'color' ? `${t.sq} : blanche ou noire ?` : 'Quelle est cette case ?');
   }
 
   function advance() {
@@ -187,7 +187,7 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
     missBySq.current[t.sq] = (missBySq.current[t.sq] ?? 0) + 1;
     play('wrong');
     if (haptics) vibrate([40, 40, 60]);
-    setSay(cfg.mode === 'find' ? `Non, ${given}. La case ${t.sq} clignote.` : cfg.mode === 'name' ? `Non : c’était ${t.sq}.` : cfg.mode === 'line' ? `Non, ${given}.` : `Non : ${t.sq} est ${isLight(t.sq) ? 'claire' : 'sombre'}.`);
+    setSay(cfg.mode === 'find' ? `Non, ${given}. La case ${t.sq} clignote.` : cfg.mode === 'name' ? `Non : c’était ${t.sq}.` : cfg.mode === 'line' ? `Non, ${given}.` : `Non : ${t.sq} est ${isLight(t.sq) ? 'blanche' : 'noire'}.`);
     if (cfg.mode === 'find') setMarks({ [given]: 'bad', [t.sq]: 'blink' });
     else if (cfg.mode === 'line') setMarks({ ...Object.fromEntries(lineSquares(t.line!).map((q) => [q, 'blink' as TapMark])), [given]: 'bad' });
     else setFeedback({ given, ok: false });
@@ -325,7 +325,7 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
                 const st = feedback && ((c === 'light') === isLight(target.sq) ? 'ok' : c === feedback.given ? 'bad' : '');
                 return (
                   <button key={c} class={`btn btn-lg co-color co-color-${c}${st ? ' is-' + st : ''}`} onClick={() => answer(c)}>
-                    <span aria-hidden="true">{c === 'light' ? '○' : '●'}</span>{c === 'light' ? 'Claire' : 'Sombre'}{st === 'ok' ? ' ✓' : st === 'bad' ? ' ✗' : ''}
+                    <span aria-hidden="true">{c === 'light' ? '○' : '●'}</span>{c === 'light' ? 'Blanche' : 'Noire'}{st === 'ok' ? ' ✓' : st === 'bad' ? ' ✗' : ''}
                   </button>
                 );
               })}
@@ -339,7 +339,7 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
             <div class="diff"><small>{daily ? 'Défi du jour' : 'Record'}</small><b class="num">{best0 === undefined ? '—' : cfg.noTimer ? clock(best0) : best0}</b></div>
           </div>
           <div class="kbd-hint only-desktop">
-            {cfg.mode === 'find' || cfg.mode === 'line' ? <>Flèches + <kbd>Entrée</kbd> au clavier</> : cfg.mode === 'name' ? <>Tape la colonne puis la rangée{cfg.answer === 'choices' ? <>, ou <kbd>1</kbd>–<kbd>4</kbd></> : null}</> : <><kbd>C</kbd> claire · <kbd>S</kbd> sombre</>}
+            {cfg.mode === 'find' || cfg.mode === 'line' ? <>Flèches + <kbd>Entrée</kbd> au clavier</> : cfg.mode === 'name' ? <>Tape la colonne puis la rangée{cfg.answer === 'choices' ? <>, ou <kbd>1</kbd>–<kbd>4</kbd></> : null}</> : <><kbd>C</kbd> blanche · <kbd>S</kbd> noire</>}
             {!cfg.noTimer && !cfg.sudden ? ' · une erreur coûte 3 s' : cfg.sudden ? ' · une erreur et c’est fini' : ''}
           </div>
         </div>
