@@ -17,3 +17,5 @@ Entraînez-vous sur les tactiques qui vous résistent, apprenez vos ouvertures e
  - Mémoriser facilement votre répertoire d'ouverture grace à l'entraineur.
  - Résolvez au moins 1 puzzle par jour pour entretenir votre flamme 🔥.
  - Ajoutez vos amis par leur pseudo Chess.com pour comparer vos flammes et vos records.
+ - Coordonnées : trouvez ou nommez les cases en 60 s (côté Blancs, Noirs ou alterné), lisez la notation et jouez le coup, relevez le défi du jour.
+ - Défense : trouvez le seul coup qui sauve la partie, repérez la menace, comprenez pourquoi les autres coups perdent.

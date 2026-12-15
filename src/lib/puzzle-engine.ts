@@ -21,6 +21,15 @@ export function uciToObj(uci: string) {
   return { from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci.length > 4 ? uci[4] : undefined };
 }
 
+/** « King onto own rook » castling (as a board drag gives it) turned into the standard UCI (e1h1 → e1g1). */
+export function normalizeUci(c: Chess, uci: string): string {
+  const fix = CASTLE_FIX[uci.slice(0, 4)];
+  const p = c.get(uci.slice(0, 2) as Square);
+  if (!fix || p?.type !== 'k') return uci;
+  const target = c.get(uci.slice(2, 4) as Square);
+  return target?.type === 'r' && target.color === p.color ? fix : uci;
+}
+
 export function moveToUci(m: Pick<Move, 'from' | 'to' | 'promotion'>) {
   return m.from + m.to + (m.promotion ?? '');
 }
@@ -64,13 +73,7 @@ export class PuzzleEngine {
   }
 
   normalize(uci: string): string {
-    const from = uci.slice(0, 2) as Square;
-    const p = this.chess.get(from);
-    if (p?.type === 'k' && CASTLE_FIX[uci.slice(0, 4)]) {
-      const target = this.chess.get(uci.slice(2, 4) as Square);
-      if (target?.type === 'r' && target.color === p.color) return CASTLE_FIX[uci.slice(0, 4)];
-    }
-    return uci;
+    return normalizeUci(this.chess, uci);
   }
 
   /** Is `uci` a legal move for the side to move? */

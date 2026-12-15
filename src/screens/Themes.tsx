@@ -1,3 +1,4 @@
+import { huntBest } from '../lib/coords';
 import { CATEGORIES, FAMILIES } from '../lib/categories';
 import { stats } from '../lib/store';
 import { useEffect, useState } from 'preact/hooks';
@@ -26,6 +27,7 @@ export function Themes() {
           <p class="muted" style={{ margin: '8px 0 0' }}>Puzzles choisis autour de ton niveau : <b class="num">{Math.round(s.glicko.rating)}</b>. Dans chaque thème, le mode Apprendre propose des puzzles plus faciles.</p>
         </div>
       </div>
+      <TrainingFamilies />
       {FAMILIES.map((f) => (
         <section class="family" key={f.id} data-family={f.id}>
           <h2>{f.name}</h2>
@@ -69,5 +71,42 @@ export function Themes() {
         </section>
       )}
     </div>
+  );
+}
+
+/** « Bases » (coordinates, notation) and « Défense », before the tactical themes (no 5th tab). */
+function TrainingFamilies() {
+  const s = stats.value;
+  const hunt = huntBest(s.coords.best);
+  const read = Math.max(0, ...Object.values(s.notation.best));
+  const d = s.defense;
+  const card = (href: string, theme: string, title: string, desc: string, bar: number, left: string, right: string, i: number, overline?: string) => (
+    <a key={href} class="theme-card cren cren-sm deal" href={href} style={{ '--i': i } as any}>
+      <div class="tc-ico"><Mascot theme={theme} size={76} /></div>
+      {overline && <span class="overline">{overline}</span>}
+      <h3 class="ribbon">{title}</h3>
+      <p>{desc}</p>
+      <div class="bar"><i style={{ width: `${Math.min(100, bar * 100)}%` }} /></div>
+      <div class="tc-foot"><span>{left}</span><span>{right}</span></div>
+    </a>
+  );
+  return (
+    <>
+      <section class="family" data-family="basics">
+        <h2>Bases</h2>
+        <div class="theme-grid">
+          {card('/coords', 'coords', 'Coordonnées', 'Trouve et nomme les cases sans réfléchir, des deux côtés.', hunt / 40, hunt ? `Record ${hunt} / 40` : 'Objectif : 40 cases', `${s.coords.runs.length} parties`, 0)}
+          {card('/notation', 'promotion', 'Notation', 'Lis Cf3, exd5 ou O-O et joue le coup sur l’échiquier.', read / 30, read ? `Record ${read}` : 'Nouveau', 'Pions → ambiguës', 1)}
+        </div>
+      </section>
+      <section class="family" data-family="defense">
+        <h2>Défense</h2>
+        <div class="theme-grid">
+          {card('/defense/play', 'defense', 'Défends-toi', 'Le seul coup qui sauve la partie.', d.saves / 50, d.played ? `Rating ${Math.round(d.glicko.rating)}` : 'Nouveau', `${d.saves} sauvées`, 0, 'Défense')}
+          {card('/defense/threat', 'exposedKing', 'Quelle est la menace ?', 'Repère le danger avant de te défendre.', d.asked ? d.seen / d.asked : 0, d.asked ? `${Math.round((d.seen / d.asked) * 100)} % repérées` : 'Nouveau', '20 positions', 1, 'Défense')}
+          {card('/defense/candidates', 'quietMove', 'Les trois candidats', 'Trois coups, un seul tient. Comprends pourquoi.', 0, 'Choix multiple', '10 positions', 2, 'Défense')}
+        </div>
+      </section>
+    </>
   );
 }

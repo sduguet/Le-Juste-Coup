@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeStats } from '../src/lib/merge';
-import { defaultStats } from '../src/lib/store';
+import { defaultCoords, defaultDefense, defaultStats } from '../src/lib/store';
 import type { Puzzle } from '../src/lib/puzzle-engine';
 
 const pz = (id: string) => ({ id, fen: '', moves: [], rating: 1000, themes: [] }) as unknown as Puzzle;
@@ -38,5 +38,23 @@ describe('mergeStats', () => {
     const a = defaultStats();
     expect(mergeStats(a, { streakBest: 3 } as any).streakBest).toBe(3);
     expect(mergeStats(a, null)).toBe(a);
+  });
+
+  it('merges the coordinates and defence progress', () => {
+    const a = { ...defaultStats(), coords: { ...defaultCoords(), best: { 'find|w|edges': 20, 'find|w|edges|nt': 70000 }, sq: { we4: { n: 5, ok: 5, ms: 800, fastAt: 1 } }, runs: [{ k: 'find|w|edges', score: 20, at: 1 }] },
+      notation: { best: { 'pawns|fr': 12 }, runs: 3 },
+      defense: { ...defaultDefense(), played: 10, saves: 7, ratedAt: 100, glicko: { rating: 1300, rd: 90, vol: 0.06 }, tags: { x: 'threat' as const } } };
+    const b = { ...defaultStats(), coords: { ...defaultCoords(), best: { 'find|w|edges': 25, 'find|w|edges|nt': 65000 }, sq: { we4: { n: 9, ok: 7, ms: 900, fastAt: 2 } }, runs: [{ k: 'find|b|none', score: 9, at: 2 }] },
+      notation: { best: { 'pawns|fr': 9, 'pieces|en': 4 }, runs: 1 },
+      defense: { ...defaultDefense(), played: 4, saves: 4, ratedAt: 200, glicko: { rating: 1250, rd: 80, vol: 0.06 }, tags: { y: 'parry' as const } } };
+    const m = mergeStats(a, b);
+    expect(m.coords.best).toEqual({ 'find|w|edges': 25, 'find|w|edges|nt': 65000 }); // a time: the lower wins
+    expect(m.coords.sq.we4.n).toBe(9);
+    expect(m.coords.runs).toHaveLength(2);
+    expect(m.notation.best).toEqual({ 'pawns|fr': 12, 'pieces|en': 4 });
+    expect(m.defense.saves).toBe(7);
+    expect(m.defense.glicko.rating).toBe(1250); // most recent rating wins
+    expect(m.defense.tags).toEqual({ x: 'threat', y: 'parry' });
+    expect(mergeStats(a, m)).toEqual(m);
   });
 });

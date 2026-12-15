@@ -456,6 +456,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
               <div style={{ flex: 1 }} />
               {item?.role === 'twin' && !revealed && <span class="chip chip-gold" title="Un puzzle inédit du même motif que ton démon">Jumeau</span>}
               {item?.role === 'relearn' && <span class="chip" title="Raté plus tôt dans la séance">Revanche</span>}
+              {p && stats.value.defense.tags[p.id] && <span class="chip chip-amber" title="Raté en mode Défense">{stats.value.defense.tags[p.id] === 'threat' ? 'Défense · menace non vue' : 'Défense · mauvaise parade'}</span>}
             </div>
           )}
           <Status

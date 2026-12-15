@@ -145,6 +145,25 @@ LOOKS.demons = { color: '#d6336c', mood: 'wink', hat: () => (
   </g>
 ) };
 
+/* Coordinates: a star chart, a little board with the target square starred. */
+LOOKS.coords = { color: '#5b8fd6', mood: 'wink', prop: () => (
+  <g transform="rotate(8 96 66)">
+    <rect x="80" y="50" width="32" height="32" rx="2" fill="#fdf6e7" {...S} />
+    {[0, 1, 2, 3].flatMap((y) => [0, 1, 2, 3].filter((x) => (x + y) % 2).map((x) => <rect key={`${x}${y}`} x={80 + x * 8} y={50 + y * 8} width="8" height="8" fill="#5b8fd6" />))}
+    <rect x="80" y="50" width="32" height="32" rx="2" fill="none" {...S} />
+    <path d="M100 55.5l1.6 3.4 3.7.5-2.7 2.6.7 3.7-3.3-1.8-3.3 1.8.7-3.7-2.7-2.6 3.7-.5z" fill="#ffc93c" stroke={O} stroke-width="1.4" stroke-linejoin="round" />
+  </g>
+) };
+
+/* Defence: a big amber shield with a star (« Houston, on a un problème »). */
+LOOKS.defense = { color: '#4fc3ff', mood: 'cool', prop: () => (
+  <g>
+    <path d="M98 44l17 6v14c0 13-9 20-17 24-8-4-17-11-17-24V50z" fill="#ffb21e" {...S} />
+    <path d="M98 47v38" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round" />
+    <path d="M98 57l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#2a1f3d" />
+  </g>
+) };
+
 const DEFAULT: Look = { color: '#5aa9e6', mood: 'proud', prop: () => (
   <g fill="#ffc93c" {...S} stroke-width="2.4"><path d="M100 50l3 7 7 1-5 5 1.5 7-6.5-3.5-6.5 3.5 1.5-7-5-5 7-1z" /><path d="M112 40l1.5 3.5 3.5.5-2.5 2.5.7 3.5-3.2-1.8-3.2 1.8.7-3.5-2.5-2.5 3.5-.5z" /></g>
 ) };

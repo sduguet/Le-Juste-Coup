@@ -8,7 +8,7 @@ type PType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 interface BP { id: number; sq: string; color: Color; type: PType; gone?: boolean; enter?: number }
 
 export type Mark = 'hint' | 'good' | 'bad' | 'check';
-export interface Arrow { from: string; to: string; color?: 'green' | 'red' | 'blue' | 'gold' }
+export interface Arrow { from: string; to: string; color?: 'green' | 'red' | 'blue' | 'gold' | 'ghost' }
 
 export interface BoardProps {
   fen: string;
@@ -356,11 +356,11 @@ export function Board(props: BoardProps) {
   );
 }
 
-function Coords({ orientation }: { orientation: Color }) {
+export function Coords({ orientation, faded }: { orientation: Color; faded?: boolean }) {
   const files = orientation === 'w' ? FILES : [...FILES].reverse().join('');
   const ranks = orientation === 'w' ? '87654321' : '12345678';
   return (
-    <div class="coords" aria-hidden="true">
+    <div class={`coords${faded ? ' faded' : ''}`} aria-hidden="true">
       {[...ranks].map((r, i) => <span key={'r' + r} class={`rk ${i % 2 ? 'on-dark' : 'on-light'}`} style={{ top: `${i * 12.5}%` }}>{r}</span>)}
       {[...files].map((f, i) => <span key={'f' + f} class={`fl ${i % 2 ? 'on-light' : 'on-dark'}`} style={{ left: `${i * 12.5}%` }}>{f}</span>)}
     </div>

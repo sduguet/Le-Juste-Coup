@@ -18,6 +18,7 @@ export const IconDownload = I('M12 3v12M7 10l5 5 5-5M5 21h14');
 export const IconShare = I('M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7');
 export const IconTrophy = I('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3');
 export const IconTarget = I('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z');
+export const IconShield = I('M12 2.5l8 3v6.2c0 5-3.6 8.4-8 9.8-4.4-1.4-8-4.8-8-9.8V5.5z', true);
 export const IconHeart = I('M12 21s-7.5-4.6-9.6-9.4C1 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.7 3.8 4.3 7.1C19.5 16.4 12 21 12 21z', true);
 export const IconFlame = I('M12 2.5c.6 3.2 3 4.9 4.6 7.2 1.3 1.8 2 3.6 2 5.6A6.6 6.6 0 0 1 12 21.8a6.6 6.6 0 0 1-6.6-6.5c0-2.1 1-4 2.3-5.4.2 1.7 1 2.9 2.3 3.6-.5-3.9.6-7.5 2-11z', true);
 export const IconBolt = I('M13 2L4 14h7l-1 8 9-12h-7z', true);

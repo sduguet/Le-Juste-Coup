@@ -2,7 +2,7 @@
  * Merges two copies of the player's progress (this device and the cloud), without losing
  * anything played on either side. Pure and idempotent: merge(a, merge(a, b)) == merge(a, b).
  */
-import { longestFlame, REST_EVERY, REST_MAX, type Stats } from './store';
+import { defaultCoords, defaultDefense, longestFlame, REST_EVERY, REST_MAX, type CoordStats, type DefenseStats, type Stats } from './store';
 import { capMissed, type Card } from './srs';
 
 const byKey = <T>(items: T[], key: (x: T) => string) => {
@@ -15,6 +15,46 @@ function pickPerKey<T>(a: Record<string, T>, b: Record<string, T>, better: (x: T
   const out: Record<string, T> = { ...a };
   for (const [k, v] of Object.entries(b)) if (!(k in out) || better(v, out[k])) out[k] = v;
   return out;
+}
+
+const maxPerKey = (a: Record<string, number>, b: Record<string, number>) => pickPerKey(a, b, (x, y) => x > y);
+
+function mergeCoords(a: CoordStats, b: CoordStats): CoordStats {
+  // « sans chrono » records are times: the lower wins
+  const best: Record<string, number> = { ...a.best };
+  for (const [k, v] of Object.entries(b.best)) best[k] = !(k in best) ? v : k.endsWith('|nt') ? Math.min(best[k], v) : Math.max(best[k], v);
+  // the daily challenge: only the latest day is kept
+  const lastDaily = Object.keys(best).filter((k) => k.startsWith('daily|')).sort().at(-1);
+  const latest = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('daily|') || k === lastDaily));
+  return {
+    best: latest(best),
+    series: latest(maxPerKey(a.series, b.series)),
+    sq: pickPerKey(a.sq, b.sq, (x, y) => x.n > y.n),
+    runs: byKey([...a.runs, ...b.runs], (x) => `${x.at}${x.k}`).sort((x, y) => x.at - y.at).slice(-30),
+  };
+}
+
+function mergeDefense(a: DefenseStats, b: DefenseStats): DefenseStats {
+  // ties are broken the same way whichever side is local, so merging is symmetric
+  const newer = b.ratedAt > a.ratedAt || (b.ratedAt === a.ratedAt && b.glicko.rating > a.glicko.rating) ? b : a;
+  const most = b.played > a.played || (b.played === a.played && b.clean > a.clean) ? b : a;
+  return {
+    // the current run and the threat step belong to the device that played the most
+    clean: most.clean,
+    needThreat: most.needThreat,
+    glicko: newer.glicko,
+    ratedAt: newer.ratedAt,
+    ratingHistory: byKey([...a.ratingHistory, ...b.ratingHistory], (x) => `${x.at}`).sort((x, y) => x.at - y.at).slice(-200),
+    played: Math.max(a.played, b.played),
+    saves: Math.max(a.saves, b.saves),
+    ghosts: Math.max(a.ghosts, b.ghosts),
+    matesAvoided: Math.max(a.matesAvoided, b.matesAvoided),
+    cleanBest: Math.max(a.cleanBest, b.cleanBest),
+    seen: Math.max(a.seen, b.seen),
+    asked: Math.max(a.asked, b.asked),
+    survivalBest: Math.max(a.survivalBest, b.survivalBest),
+    tags: Object.fromEntries(Object.entries({ ...b.tags, ...a.tags }).slice(-300)),
+  };
 }
 
 const lastAt = (s: Stats) => s.ratingHistory[s.ratingHistory.length - 1]?.at ?? 0;
@@ -82,6 +122,9 @@ export function mergeStats(local: Stats, remote: Partial<Stats> | null | undefin
     solvedDays,
     // days played on each device can join into a longer flame than either side saw
     flameBest: Math.max(local.flameBest ?? 0, r.flameBest ?? 0, longestFlame(solvedDays)),
+    coords: mergeCoords({ ...defaultCoords(), ...local.coords }, { ...defaultCoords(), ...r.coords }),
+    notation: { best: maxPerKey(local.notation?.best ?? {}, r.notation?.best ?? {}), runs: Math.max(local.notation?.runs ?? 0, r.notation?.runs ?? 0) },
+    defense: mergeDefense({ ...defaultDefense(), ...local.defense }, { ...defaultDefense(), ...r.defense }),
     // device-only fields stay local
     installDismissedAt: local.installDismissedAt,
     pushAskedAt: local.pushAskedAt,

@@ -6,6 +6,7 @@ import { addDays, capMissed, dayKeyOf, DEMON_MAX_GAP, isDue, schedule, type Card
 import { updatePerf, expectedScore, LEVEL_BAND, type TagPerf } from './perf';
 import { mainTheme } from './categories';
 import { BADGES, BOARD_UNLOCK, DAILY_GOAL, earnedBadges, type BadgeContext } from './badges';
+import type { SquareStat } from './coords';
 
 export type BoardTheme = 'lunar' | 'green' | 'wood' | 'blue' | 'grey' | 'neon' | 'inferno' | 'gold';
 
@@ -29,7 +30,7 @@ export interface Settings {
   friendsAt: number;
 }
 
-export type PlayMode = 'streak' | 'theme' | 'review' | 'learn' | 'session' | 'opening' | 'warmup' | 'games';
+export type PlayMode = 'streak' | 'theme' | 'review' | 'learn' | 'session' | 'opening' | 'warmup' | 'games' | 'defense' | 'candidates';
 export interface HistoryItem { id: string; rating: number; ok: boolean; mode: PlayMode; at: number; themes: string[] }
 export interface RunRecord { score: number; maxDiff: number; at: number }
 export interface ThemeStat { n: number; ws: number; wt: number }
@@ -77,6 +78,47 @@ export interface Stats {
   endgames: { cards: Record<string, Card>; learned: Record<string, string> };
   /** "Save your progress" card dismissed (ms). */
   loginAskedAt: number;
+  coords: CoordStats;
+  notation: NotationStats;
+  defense: DefenseStats;
+}
+
+/** Coordinates training (conclave « Coordonnées »). */
+export interface CoordStats {
+  /** Best score per set of settings (see `recordKey`); for « sans chrono » runs, the best time in ms. */
+  best: Record<string, number>;
+  /** Longest run of right answers per set of settings. */
+  series: Record<string, number>;
+  /** Per square, seen from a side: "we4", "bd5". */
+  sq: Record<string, SquareStat>;
+  /** Last runs (to know a beginner and to show progress). */
+  runs: { k: string; score: number; at: number }[];
+}
+/** « Lis le coup »: best score per level and notation ("pieces|fr"). */
+export interface NotationStats { best: Record<string, number>; runs: number }
+/** The defence modes (conclave « La seule défense qui tienne »). */
+export interface DefenseStats {
+  /** Rating of the « Défends-toi » puzzles, apart from the tactics rating. */
+  glicko: Glicko;
+  ratedAt: number;
+  ratingHistory: { at: number; r: number }[];
+  /** Defence puzzles played and saved (all defence modes). */
+  played: number;
+  saves: number;
+  /** Saves where a threat was on the board (« catastrophes évitées »), and those where it was a mate. */
+  ghosts: number;
+  matesAvoided: number;
+  /** Right defences in a row, and the best such run (« Sang-froid »). */
+  clean: number;
+  cleanBest: number;
+  /** Threats spotted / asked (step 0 and « Quelle est la menace ? »). */
+  seen: number;
+  asked: number;
+  /** The last mistake was a threat not seen: the threat step is required again. */
+  needThreat: boolean;
+  survivalBest: number;
+  /** What went wrong on a defence that became a demon: threat not seen, or wrong parry. */
+  tags: Record<string, 'threat' | 'parry'>;
 }
 
 export interface Repertoire {
@@ -106,6 +148,12 @@ const defaultStats = (): Stats => ({
   history: [], days: {}, totalSolved: 0, totalAttempts: 0, badges: {}, cleanRun: 0, missed: [], cards: {}, mastered: {}, solvedDays: {}, flameBest: 0, installDismissedAt: 0, pushAskedAt: 0,
   themePerf: {}, ratedAt: 0, sessionDays: {}, restDays: {}, restStock: 0, restEarned: 0,
   rep: { chosen: [], cards: {}, learned: {}, newByDay: {} }, endgames: { cards: {}, learned: {} }, loginAskedAt: 0,
+  coords: defaultCoords(), notation: { best: {}, runs: 0 }, defense: defaultDefense(),
+});
+export const defaultCoords = (): CoordStats => ({ best: {}, series: {}, sq: {}, runs: [] });
+export const defaultDefense = (): DefenseStats => ({
+  glicko: { ...DEFAULT_GLICKO }, ratedAt: 0, ratingHistory: [], played: 0, saves: 0, ghosts: 0, matesAvoided: 0,
+  clean: 0, cleanBest: 0, seen: 0, asked: 0, needThreat: false, survivalBest: 0, tags: {},
 });
 
 /**
@@ -141,6 +189,8 @@ function load(): { settings: Settings; stats: Stats } {
     if (raw) {
       const p = JSON.parse(raw);
       const st: Stats = { ...defaultStats(), ...p.stats };
+      st.coords = { ...defaultCoords(), ...st.coords };
+      st.defense = { ...defaultDefense(), ...st.defense };
       // saves from before the daily flame: every day played counts as a day with a solved puzzle
       if (!p.stats?.solvedDays) {
         st.solvedDays = solvedDaysFromOldSave(st);
@@ -394,6 +444,24 @@ export function recordAttempt({ puzzle, ok, mode, category, score, reviewOf, gra
   });
   if (lit) for (const f of flameListeners) f(lit);
   return unlocked;
+}
+
+/**
+ * A finished training run that isn't a puzzle (coordinates, notation, threats) keeps the daily flame alive,
+ * like one solved puzzle (conclave: « une partie compte comme 1 puzzle pour la flamme »).
+ */
+export function creditFlame() {
+  let lit = 0;
+  updateStats((s) => {
+    const day = dayKey();
+    today.value = day;
+    if (!s.solvedDays[day]) lit = 1;
+    const solvedDays = { ...s.solvedDays, [day]: (s.solvedDays[day] ?? 0) + 1 };
+    const f = flameOf(solvedDays, day, s.restDays);
+    if (lit) lit = f;
+    return { solvedDays, flameBest: Math.max(s.flameBest, f) };
+  });
+  if (lit) for (const f of flameListeners) f(lit);
 }
 
 /** Main motif of a puzzle (for the journal and stats). */

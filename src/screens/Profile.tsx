@@ -1,3 +1,6 @@
+import { useState } from 'preact/hooks';
+import { CoordHeat } from '../components/CoordHeat';
+import { huntBest, SQUARES, sideMedian, slowestSquares, type Side } from '../lib/coords';
 import { flame, flameLit, stats } from '../lib/store';
 import { BADGES, BADGE_GROUPS } from '../lib/badges';
 import { Friends } from '../components/Friends';
@@ -53,6 +56,7 @@ export function Profile() {
       <div class="page-head"><h1>Ma progression</h1></div>
       <div class="kpis">
         <div class="kpi"><small>Rating tactique</small><b class="num">{rating}{provisional && <small class="prov" title="Provisoire">?</small>}</b><span>{provisional ? 'Provisoire : joue ta séance' : `± ${Math.round(s.glicko.rd * 2)}`}</span></div>
+        <div class="kpi kpi-defense"><small>Rating défense</small><b class="num">{s.defense.played ? Math.round(s.defense.glicko.rating) : '—'}</b><span>{s.defense.saves} partie{s.defense.saves > 1 ? 's' : ''} sauvée{s.defense.saves > 1 ? 's' : ''}</span></div>
         <div class="kpi"><small>Record streak</small><b class="num">{s.streakBest}</b><span>{s.runs.length} partie{s.runs.length > 1 ? 's' : ''}</span></div>
         <div class="kpi"><small>Résolus</small><b class="num">{s.totalSolved}</b><span>{rate} % de réussite</span></div>
         <div class="kpi" id="flame"><small>Flamme</small><b class="num">{flame.value} 🔥</b>{flameLit.value || !flame.value ? <span>record {Math.max(s.flameBest, flame.value)} j</span> : <span class="flame-wait">à garder avant 2 h</span>}</div>
@@ -108,6 +112,8 @@ export function Profile() {
         </>}
         {!overall && <p class="muted" style={{ margin: '10px 0 0', fontSize: '14px' }}>Tes temps s’affichent après quelques puzzles.</p>}
       </div>
+
+      <CoordsProgress />
 
       <h2 class="section-title">Trophées <span class="muted num" style={{ fontSize: '.7em' }}>{Object.keys(BADGES).filter((id) => s.badges[id]).length}/{Object.keys(BADGES).length}</span></h2>
       {BADGE_GROUPS.map((g) => {
@@ -176,5 +182,40 @@ function PerfRow({ t, score, trend, time }: { t: string; score: number; trend: n
       </span>
       <span class="time muted num">{time ? fmtS(time) : ''}</span>
     </button>
+  );
+}
+
+/** « Coordonnées »: records by side, mistakes per square, the slowest squares to replay. */
+function CoordsProgress() {
+  const c = stats.value.coords;
+  const [side, setSide] = useState<Side>(() => (Object.keys(c.sq).filter((k) => k[0] === 'b').length > Object.keys(c.sq).filter((k) => k[0] === 'w').length ? 'b' : 'w'));
+  if (!c.runs.length) return null;
+  const rec = (sd: Side) => huntBest(c.best, (k) => k.startsWith(`find|${sd}|`));
+  const counts = Object.fromEntries(SQUARES.map((q) => { const st = c.sq[side + q]; return [q, st ? st.n - st.ok : 0]; }));
+  const slow = slowestSquares(c.sq, side);
+  const med = sideMedian(c.sq, side);
+  return (
+    <>
+      <h2 class="section-title">Coordonnées</h2>
+      <div class="card co-progress">
+        <div class="kpis kpis-sm">
+          <div class="kpi"><small>Record Blancs</small><b class="num">{rec('w') || '—'}</b><span>cases en 60 s</span></div>
+          <div class="kpi"><small>Record Noirs</small><b class="num">{rec('b') || '—'}</b><span>cases en 60 s</span></div>
+          <div class="kpi"><small>Temps médian</small><b class="num">{med ? `${(med / 1000).toFixed(1).replace('.', ',')} s` : '—'}</b><span>par case, côté {side === 'w' ? 'Blancs' : 'Noirs'}</span></div>
+        </div>
+        <div class="seg seg-sm co-side" role="group" aria-label="Côté">
+          <button aria-pressed={side === 'w'} onClick={() => setSide('w')}>Blancs</button>
+          <button aria-pressed={side === 'b'} onClick={() => setSide('b')}>Noirs</button>
+        </div>
+        <CoordHeat counts={counts} orientation={side} label={`Erreurs par case, côté ${side === 'w' ? 'Blancs' : 'Noirs'}`} />
+        {slow.length > 0 && <>
+          <div class="perf-head">Les 5 cases les plus lentes</div>
+          <div class="missed-themes" style={{ justifyContent: 'flex-start' }}>
+            {slow.map((x) => <a key={x.q} class="chip chip-gold" href={`/coords/play?mode=find&side=${side}&focus=${slow.map((y) => y.q).join(',')}`}>{x.q} · {(x.ms / 1000).toFixed(1).replace('.', ',')} s</a>)}
+          </div>
+          <a class="btn btn-blue" style={{ marginTop: '10px' }} href={`/coords/play?mode=find&side=${side}&focus=${slow.map((y) => y.q).join(',')}`}>Rejouer sur ces cases</a>
+        </>}
+      </div>
+    </>
   );
 }

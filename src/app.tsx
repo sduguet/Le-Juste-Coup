@@ -8,6 +8,8 @@ import { signal } from '@preact/signals';
 import { Profile } from './screens/Profile';
 import { Settings } from './screens/Settings';
 import { About } from './screens/About';
+import { CoordsHub } from './screens/CoordsHub';
+import { DefenseHub } from './screens/DefenseHub';
 import { useEffect } from 'preact/hooks';
 import { APP_NAME } from './config';
 import { getCategory } from './lib/categories';
@@ -51,6 +53,14 @@ export function App() {
   else if (match('/games/train', p)) { view = G ? <G.Trainer key="games" source={{ kind: 'games' }} /> : <Loading />; game = true; title = `Mes parties · ${APP_NAME}`; }
   else if (match('/endgames', p)) { view = G ? <G.EndgamesScreen /> : <Loading />; title = `Finales théoriques · ${APP_NAME}`; }
   else if (match('/endgames/train', p)) { view = G ? <G.LineTrainer key={location.search} kind="endgames" /> : <Loading />; game = true; title = `Finales théoriques · ${APP_NAME}`; }
+  else if (match('/coords', p)) { view = <CoordsHub />; title = `Coordonnées · ${APP_NAME}`; }
+  else if (match('/coords/play', p)) { view = G ? <G.CoordsGame key={location.search} /> : <Loading />; game = true; title = `Coordonnées · ${APP_NAME}`; }
+  else if (match('/notation', p)) { view = G ? <G.NotationGame /> : <Loading />; game = true; title = `Lis le coup · ${APP_NAME}`; }
+  else if (match('/defense', p)) { view = <DefenseHub />; title = `Défense · ${APP_NAME}`; }
+  else if (match('/defense/play', p)) { view = G ? <G.DefenseScreen key="play" /> : <Loading />; game = true; title = `Défends-toi · ${APP_NAME}`; }
+  else if (match('/defense/survival', p)) { view = G ? <G.DefenseScreen key="survival" survival /> : <Loading />; game = true; title = `Survie · ${APP_NAME}`; }
+  else if (match('/defense/threat', p)) { view = G ? <G.ThreatScreen /> : <Loading />; game = true; title = `Quelle est la menace ? · ${APP_NAME}`; }
+  else if (match('/defense/candidates', p)) { view = G ? <G.CandidatesScreen /> : <Loading />; game = true; title = `Les trois candidats · ${APP_NAME}`; }
   else if (match('/profile', p)) { view = <Profile />; title = `Progression · ${APP_NAME}`; }
   else if (match('/settings', p)) { view = <Settings />; title = `Réglages · ${APP_NAME}`; }
   else if (match('/about', p)) { view = <About />; title = `À propos · ${APP_NAME}`; }

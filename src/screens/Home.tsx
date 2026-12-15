@@ -1,3 +1,4 @@
+import { huntBest } from '../lib/coords';
 import { dueReviews, flame as flameSig, flameLit, sessionDone, settings, stats, streakLevel, today as todaySig, updateStats, REST_EVERY } from '../lib/store';
 import { RemindOptIn } from '../components/Reminders';
 import { FlameChip } from '../components/Rewards';
@@ -18,6 +19,7 @@ export function Home() {
   const done = sessionDone.value;
   const started = plan.done > 0 && !done;
   const pct = done ? 1 : Math.min(1, plan.done / Math.max(1, plan.total));
+  const hunt = huntBest(s.coords.best);
   const r = 34, C = 2 * Math.PI * r;
   const flame = flameSig.value;
   const lit = flameLit.value;
@@ -98,6 +100,22 @@ export function Home() {
                 ? <>🛌 <b class="num">{s.restStock}</b> jour{s.restStock > 1 ? 's' : ''} de repos en réserve</>
                 : <>🛌 Prochain jour de repos dans <b class="num">{toRest}</b> séance{toRest > 1 ? 's' : ''}</>}
             </p>
+          </div>
+        </div>
+
+        <div class="cren cren-sm train-card deal" style={{ '--i': 2, '--cren': '#5b8fd6' } as any}>
+          <h3>Entraînement</h3>
+          <div class="train-tiles">
+            <a class="train-tile" href="/coords">
+              <Mascot theme="coords" size={64} disc={false} />
+              <b>Coordonnées</b>
+              <small>{hunt ? `Record ${hunt}` : 'Lis l’échiquier'}</small>
+            </a>
+            <a class="train-tile train-tile-defense" href="/defense">
+              <Mascot theme="defense" size={64} disc={false} />
+              <b>Défense</b>
+              <small>{s.defense.played ? `Rating ${Math.round(s.defense.glicko.rating)}` : 'Le seul coup qui tient'}</small>
+            </a>
           </div>
         </div>
 

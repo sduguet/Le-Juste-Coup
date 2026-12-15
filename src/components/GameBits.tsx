@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { IconHeart, IconReplay } from './Icons';
+import { IconHeart, IconReplay, IconShield } from './Icons';
 import { Check, Cross, Star } from './Icons';
 import type { Phase } from '../hooks/usePuzzle';
 
-export function Hearts({ lives, max = 3 }: { lives: number; max?: number }) {
+/** Lives, as hearts (Streak) or shields (defence « Survie »). */
+export function Hearts({ lives, max = 3, shield = false }: { lives: number; max?: number; shield?: boolean }) {
   const prev = useRef(lives);
   const [breaking, setBreaking] = useState<number | null>(null);
   useEffect(() => {
@@ -16,17 +17,17 @@ export function Hearts({ lives, max = 3 }: { lives: number; max?: number }) {
     prev.current = lives;
   }, [lives]);
   return (
-    <div class="hearts" aria-label={`${lives} vie${lives > 1 ? 's' : ''} restante${lives > 1 ? 's' : ''}`}>
+    <div class={`hearts${shield ? ' shields' : ''}`} aria-label={`${lives} ${shield ? 'bouclier' : 'vie'}${lives > 1 ? 's' : ''} restant${shield ? '' : 'e'}${lives > 1 ? 's' : ''}`}>
       {Array.from({ length: max }, (_, i) => (
         <div key={i} class={`heart${i >= lives ? ' lost' : ''}${breaking === i ? ' breaking' : ''}`}>
-          <IconHeart />
+          {shield ? <IconShield /> : <IconHeart />}
           {breaking === i && (
             <>
               {[0, 1, 2, 3, 4, 5].map((k) => {
                 const a = (k / 6) * Math.PI * 2;
                 return <i key={k} class="heart-shard" style={{ '--dx': `${Math.cos(a) * 26}px`, '--dy': `${Math.sin(a) * 26}px`, '--r': `${k * 60}deg` } as any} />;
               })}
-              <span class="minus-life">−1 vie</span>
+              <span class="minus-life">{shield ? '−1 bouclier' : '−1 vie'}</span>
             </>
           )}
         </div>

@@ -11,7 +11,7 @@ export interface EngineLine {
   mate?: number;
   pv: string[];
 }
-export interface SearchOpts { depth?: number; movetime?: number; multipv?: number }
+export interface SearchOpts { depth?: number; movetime?: number; nodes?: number; multipv?: number }
 export interface Engine {
   analyze(fen: string, o: SearchOpts): Promise<EngineLine[]>;
   quit(): void;
@@ -76,7 +76,7 @@ export class Uci implements Engine {
         if (i) lines.set(i.k, { move: i.move, cp: i.cp, mate: i.mate, pv: i.pv });
       });
       this.send(`position fen ${fen}`);
-      this.send(`go${o.depth ? ` depth ${o.depth}` : ''}${o.movetime ? ` movetime ${o.movetime}` : ''}`);
+      this.send(`go${o.depth ? ` depth ${o.depth}` : ''}${o.nodes ? ` nodes ${o.nodes}` : ''}${o.movetime ? ` movetime ${o.movetime}` : ''}`);
       const best = await done;
       const out = [...lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
       // a search that ended with no scored line (e.g. stopped instantly): fall back on bestmove

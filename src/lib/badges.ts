@@ -1,3 +1,4 @@
+import { huntBest } from './coords';
 /**
  * Badges and the rewards they unlock. Pure: no store import at runtime, so it can be tested alone.
  * A badge is owned once its id is in stats.badges; `earned` says whether the current stats deserve it
@@ -5,7 +6,7 @@
  */
 import type { BoardTheme, PlayMode, Settings, Stats } from './store';
 
-export type BadgeGroup = 'flame' | 'streak' | 'volume' | 'rating' | 'review' | 'special';
+export type BadgeGroup = 'flame' | 'streak' | 'volume' | 'rating' | 'review' | 'coords' | 'defense' | 'special';
 
 export interface BadgeDef {
   name: string;
@@ -26,6 +27,8 @@ const rated = (s: Stats) => (s.glicko.rd <= 120 ? Math.round(s.glicko.rating) : 
 const flameP = (n: number) => (s: Stats) => [Math.min(n, s.flameBest ?? 0), n] as [number, number];
 const solvedP = (n: number) => (s: Stats) => [Math.min(n, s.totalSolved), n] as [number, number];
 const ratingP = (n: number) => (s: Stats) => [Math.min(n, rated(s)), n] as [number, number];
+const huntP = (n: number, pred?: (k: string) => boolean) => (s: Stats) => [Math.min(n, huntBest(s.coords?.best ?? {}, pred)), n] as [number, number];
+const defP = (n: number, key: 'saves' | 'ghosts' | 'cleanBest') => (s: Stats) => [Math.min(n, s.defense?.[key] ?? 0), n] as [number, number];
 
 export const BADGE_GROUPS: { id: BadgeGroup; name: string }[] = [
   { id: 'flame', name: 'Flamme quotidienne' },
@@ -33,6 +36,8 @@ export const BADGE_GROUPS: { id: BadgeGroup; name: string }[] = [
   { id: 'rating', name: 'Rating tactique' },
   { id: 'volume', name: 'Puzzles résolus' },
   { id: 'review', name: 'Vieux démons' },
+  { id: 'coords', name: 'Coordonnées' },
+  { id: 'defense', name: 'Défense' },
   { id: 'special', name: 'Défis' },
 ];
 
@@ -66,6 +71,16 @@ export const BADGES: Record<string, BadgeDef> = {
   // review
   reviewed: { name: 'Exorciste', desc: 'Terrasser un de tes vieux démons', icon: '😈', group: 'review' },
   mastered10: { name: 'Mémoire d’éléphant', desc: 'Chasser 10 vieux démons pour de bon', icon: '🐘', group: 'review', progress: (s) => [Math.min(10, Object.keys(s.mastered ?? {}).length), 10] },
+  // coordinates (« Chasse aux cases », 60 s)
+  cadet: { name: 'Cadet', desc: 'Chasse aux cases : 20 cases en 60 s', icon: '🛰️', group: 'coords', progress: huntP(20) },
+  navigator: { name: 'Navigateur', desc: 'Chasse aux cases : 40 cases en 60 s', icon: '🗺️', group: 'coords', progress: huntP(40) },
+  nightPilot: { name: 'Pilote de nuit', desc: '30 cases côté Noirs, sans coordonnées', icon: '🌙', group: 'coords', progress: huntP(30, (k) => k.startsWith('find|b|none')) },
+  // defence
+  shield10: { name: 'Bouclier de bronze', desc: 'Sauver 10 parties en défense', icon: '🛡️', group: 'defense', progress: defP(10, 'saves') },
+  shield50: { name: 'Bouclier d’argent', desc: 'Sauver 50 parties en défense', icon: '🛡️', group: 'defense', progress: defP(50, 'saves') },
+  shield200: { name: 'Bouclier d’or', desc: 'Sauver 200 parties en défense', icon: '🛡️', group: 'defense', progress: defP(200, 'saves') },
+  ghost100: { name: 'Le Fantôme', desc: 'Éviter 100 catastrophes', icon: '👻', group: 'defense', progress: defP(100, 'ghosts') },
+  coolHead: { name: 'Sang-froid', desc: '10 défenses justes d’affilée', icon: '🧊', group: 'defense', progress: defP(10, 'cleanBest') },
   // challenges
   explorer: { name: 'Explorateur', desc: 'Jouer 10 thèmes différents', icon: '🧭', group: 'special', progress: (s) => [Math.min(10, Object.keys(s.catProgress).length), 10] },
   explorer25: { name: 'Globe-trotteur', desc: 'Jouer 25 thèmes différents', icon: '🌍', group: 'special', progress: (s) => [Math.min(25, Object.keys(s.catProgress).length), 25] },

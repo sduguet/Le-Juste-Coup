@@ -106,6 +106,24 @@ Pour régénérer (base mise à jour par Lichess) :
 2. Augmenter `VERSION` dans `scripts/build-puzzles.ts` **et** `BASE` dans `src/lib/puzzles.ts` (nouveau dossier `v2`, à cause du cache `immutable`), ainsi que le chemin de préchargement dans `index.html` et `vercel.json`.
 3. `node scripts/build-puzzles.ts chemin/vers/lichess_db_puzzle.csv` (≈ 2 min, rapport dans `scripts/coverage-report.json`).
 
+### Positions de défense
+
+`public/data/defense-v1.json` alimente les modes Défense (Défends-toi, Survie, Quelle est la menace ?, Les trois candidats). Il part de la même base Lichess : puzzles `equality` ou `defensiveMove` (sans mat ni gain écrasant), populaires et bien notés. Chaque position est ensuite vérifiée par Stockfish :
+
+- le coup du puzzle est le meilleur, il tient (évaluation ≥ −0,5) et tous les autres perdent au moins 2,5 pions ;
+- la menace adverse (coup nul) n'est gardée que si elle est claire et unique ; sinon l'étape « Quelle est la menace ? » est sautée ;
+- jusqu'à 5 coups tentants qui perdent (choix suivants du moteur, prises et échecs) sont gardés avec leur réfutation.
+
+Format : `{ t: [thèmes], p: [[id, fen, "coups uci", rating, [thèmes], "menace uci…|code" ou "", ["leurre|réfutation uci…|code", …]]] }`, codes `M3` (mat en 3), `Q`, `R`, `B`, `P`, `L` (position perdue). Un coup raté absent du fichier est réfuté en direct par le Stockfish du navigateur.
+
+Pour régénérer (≈ 1 h sur 4 cœurs, Stockfish installé) :
+
+```
+node --experimental-transform-types scripts/build-defense.ts chemin/vers/lichess_db_puzzle.csv [chemin/vers/stockfish]
+```
+
+Variables : `PER_BAND` (positions visées par tranche de 100 Elo, 110), `NODES` (nœuds par analyse, 800 000), `WORKERS` (4). Le fichier est servi depuis `/data/` : le service worker le garde pour le hors-ligne.
+
 ## Pièces et icônes
 
 Les 12 pièces fournies sont dans `assets/pieces/*.png`. `npm run assets` les convertit en WebP (`public/pieces/`)
