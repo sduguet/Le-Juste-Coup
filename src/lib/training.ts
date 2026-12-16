@@ -1,6 +1,6 @@
 /**
  * Where the Trainer's puzzles come from: one theme (normal or "Apprendre"), the demons (with their twins),
- * an opening family, or the daily session that chains warm-up, demons, openings, weakness mix and new puzzles.
+ * an opening family, or the daily session that chains warm-up, openings, weakness mix and new puzzles.
  */
 import type { Puzzle } from './puzzle-engine';
 import { CATEGORIES, categoryOfMotif, getCategory, mainTheme, MOTIF_PRIORITY } from './categories';
@@ -200,7 +200,6 @@ export async function nextInSession(st: SessionState, exclude: Set<string>): Pro
     if (done < b.target) {
       try {
         if (b.id === 'warmup') item = await nextWarmup(exclude);
-        else if (b.id === 'demons') item = await nextDemon(exclude, false);
         else if (b.id === 'openings') item = !st.openingsDone && (await openingsAvailable()) ? { interstitial: 'openings' } : null;
         else if (b.id === 'mix') item = await nextMix(exclude, done);
         else item = await nextNew(exclude);

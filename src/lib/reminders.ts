@@ -111,6 +111,7 @@ export async function enablePush(): Promise<'ok' | 'denied' | 'unavailable' | 'e
 
 export async function disablePush() {
   updateSettings({ push: false });
+  updateStats(() => ({ pushAskedAt: Date.now() })); // a choice: the default reminder won't come back
   try {
     const reg = await registration();
     const sub = await reg?.pushManager.getSubscription();

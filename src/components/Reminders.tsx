@@ -12,6 +12,31 @@ const result = (r: Awaited<ReturnType<typeof enablePush>>) => {
   else toast({ text: 'Rappels indisponibles pour le moment', icon: '⚠️' });
 };
 
+const AUTO_KEY = 'ljc-push-auto';
+
+/**
+ * The daily reminder is on by default: a browser only shows its permission prompt after a tap,
+ * so the first tap once the player has solved a puzzle turns it on (one try per device).
+ * A player who already answered the opt-in card, or switched reminders off, is left alone.
+ */
+export function armDefaultReminder() {
+  if (typeof window === 'undefined' || pushSupport() !== 'ok') return;
+  try { if (localStorage.getItem(AUTO_KEY)) return; } catch { return; }
+  const undecided = () => !settings.value.push && stats.value.pushAskedAt === 0 && permission.value !== 'denied';
+  if (!undecided()) return;
+  const onTap = (e: MouseEvent) => {
+    if (!undecided()) { stop(); return; }
+    // the reminder card and the settings switch ask on their own
+    if ((e.target as Element | null)?.closest?.('.remind-card, .switch')) return;
+    if (!pushKey.value || Object.keys(stats.value.solvedDays).length === 0) return;
+    stop();
+    try { localStorage.setItem(AUTO_KEY, '1'); } catch { /* */ }
+    void enablePush().then((r) => { if (r === 'ok') result(r); });
+  };
+  const stop = () => document.removeEventListener('click', onTap, true);
+  document.addEventListener('click', onTap, true);
+}
+
 /** Home card proposing reminders, only once the player has a reason to want them. */
 export function RemindOptIn() {
   const [busy, setBusy] = useState(false);

@@ -35,11 +35,11 @@ export function Home() {
     <div class="page">
       <div class="page-head mobile-brand"><Brand /><FlameChip /></div>
       {due > 0 && (
-        <a class="due-banner demon-banner deal" href={done ? '/review' : '/session'}>
+        <a class="due-banner demon-banner deal" href="/review">
           <span class="due-count num">{due}</span>
           <span class="due-text">
             <b>{due > 1 ? `${due} vieux démons à affronter` : '1 vieux démon à affronter'}</b>
-            <small>{done ? 'Les puzzles qui t’ont battu reviennent' : 'Ils t’attendent dans ta séance du jour'} · environ {Math.max(1, Math.round(due * 0.6))} min</small>
+            <small>Les puzzles qui t’ont battu reviennent · environ {Math.max(1, Math.round(due * 0.6))} min</small>
           </span>
           <IconChevron />
         </a>
@@ -63,13 +63,12 @@ export function Home() {
         <span class="chip"><IconBolt />{done ? 'Séance faite' : 'Chaque jour'}</span>
         <div style={{ marginTop: '14px' }}><span class="wobble"><h2>Ma séance<br />du jour</h2></span></div>
         <span class="kicker">{done ? 'Objectif atteint !' : `Environ ${minutes} min`}</span>
-        <p>{done ? 'Tu peux continuer ou finir sur une streak.' : 'Échauffement, vieux démons, tes faiblesses et du neuf : l’ordre qui fait progresser.'}</p>
+        <p>{done ? 'Tu peux continuer ou finir sur une streak.' : 'Échauffement, ouvertures, tes faiblesses et du neuf : l’ordre qui fait progresser.'}</p>
         <ol class="session-steps" aria-label="Étapes de la séance">
           {BLOCKS.filter((b) => b.id !== 'openings' || rep > 0).map((b) => {
             const n = st.done[b.id] ?? 0;
-            const tgt = b.id === 'demons' ? Math.min(b.target, n + due) : b.target;
-            const ok = done || (b.id !== 'openings' && n >= tgt) || (b.id === 'openings' && st.openingsDone) || (b.id === 'demons' && tgt === 0);
-            return <li key={b.id} class={ok ? 'ok' : ''}>{b.name}{b.id === 'demons' && due > 0 && !ok ? <span class="num"> · {due}</span> : null}</li>;
+            const ok = done || (b.id !== 'openings' && n >= b.target) || (b.id === 'openings' && st.openingsDone);
+            return <li key={b.id} class={ok ? 'ok' : ''}>{b.name}</li>;
           })}
         </ol>
         <a class="btn btn-primary btn-lg" href={done ? '/streak' : '/session'} style={{ minWidth: '220px' }}>{done ? 'Une streak en dessert' : started ? 'Reprendre ma séance' : 'Lancer ma séance'}</a>

@@ -12,10 +12,12 @@ import { path } from './lib/router';
 import { initReminders } from './lib/reminders';
 import { initCloud } from './lib/cloud';
 import { initRewards } from './components/Rewards';
+import { armDefaultReminder } from './components/Reminders';
 
 render(<App />, document.getElementById('app')!);
 document.getElementById('boot')?.remove();
 initReminders();
+armDefaultReminder();
 initCloud();
 initRewards();
 
