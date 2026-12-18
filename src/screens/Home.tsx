@@ -5,7 +5,7 @@ import { FlameChip } from '../components/Rewards';
 import { IconBolt, IconChevron, IconCloud, IconFlame } from '../components/Icons';
 import { Brand } from '../components/Shell';
 import { Mascot } from '../components/Mascot';
-import { BLOCKS, loadSession, sessionPlan } from '../lib/session';
+import { activeBlocks, blockDone, loadSession, sessionPlan } from '../lib/session';
 import { account, cloudEnabled, signInWithGoogle } from '../lib/cloud';
 
 /** Ask once a week of play is at stake, then not again for 3 weeks (conclave idea 14). */
@@ -25,11 +25,12 @@ export function Home() {
   const lit = flameLit.value;
   const lvl = streakLevel.value;
   const due = dueReviews.value.length;
-  const minutes = Math.max(8, Math.round((plan.total - plan.done) * 0.6));
+  const rep = s.rep?.chosen?.length ?? 0;
+  // ~40 s a puzzle, plus a few minutes for the lines (recall, new line) still to do
+  const minutes = Math.max(8, Math.round((plan.total - plan.done) * 0.6) + (rep ? (st.steps.recall ? 0 : 6) + (st.steps.learn ? 0 : 3) : 0));
   const sessions = Object.keys(s.sessionDays).length;
   const toRest = REST_EVERY - ((sessions - s.restEarned) % REST_EVERY);
   const askLogin = cloudEnabled && !account.value && Object.keys(s.solvedDays).length >= LOGIN_AFTER_DAYS && Date.now() - (s.loginAskedAt ?? 0) > LOGIN_AGAIN_MS;
-  const rep = s.rep?.chosen?.length ?? 0;
   const cc = settings.value.chesscom;
   return (
     <div class="page">
@@ -63,13 +64,9 @@ export function Home() {
         <span class="chip"><IconBolt />{done ? 'Séance faite' : 'Chaque jour'}</span>
         <div style={{ marginTop: '14px' }}><span class="wobble"><h2>Ma séance<br />du jour</h2></span></div>
         <span class="kicker">{done ? 'Objectif atteint !' : `Environ ${minutes} min`}</span>
-        <p>{done ? 'Tu peux continuer ou finir sur une streak.' : 'Échauffement, ouvertures, tes faiblesses et du neuf : l’ordre qui fait progresser.'}</p>
+        <p>{done ? 'Tu peux continuer ou finir sur une streak.' : rep ? 'Échauffement, tes lignes d’ouverture et leurs problèmes, puis tes faiblesses : l’ordre qui fait progresser.' : 'Échauffement puis tes faiblesses. Choisis un répertoire d’ouvertures pour y ajouter tes lignes et leurs problèmes.'}</p>
         <ol class="session-steps" aria-label="Étapes de la séance">
-          {BLOCKS.filter((b) => b.id !== 'openings' || rep > 0).map((b) => {
-            const n = st.done[b.id] ?? 0;
-            const ok = done || (b.id !== 'openings' && n >= b.target) || (b.id === 'openings' && st.openingsDone);
-            return <li key={b.id} class={ok ? 'ok' : ''}>{b.name}</li>;
-          })}
+          {activeBlocks(rep > 0).map((b) => <li key={b.id} class={done || blockDone(st, b) ? 'ok' : ''}>{b.name}</li>)}
         </ol>
         <a class="btn btn-primary btn-lg" href={done ? '/streak' : '/session'} style={{ minWidth: '220px' }}>{done ? 'Une streak en dessert' : started ? 'Reprendre ma séance' : 'Lancer ma séance'}</a>
       </section>

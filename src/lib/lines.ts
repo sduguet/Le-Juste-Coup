@@ -196,6 +196,7 @@ export interface QueueItem { drill: Drill; mode: 'learn' | 'review' }
 export async function openingsQueue(opts: { maxReview?: number; maxNew?: number; only?: string } = {}): Promise<QueueItem[]> {
   const chosen = opts.only ? [opts.only] : stats.value.rep?.chosen ?? [];
   const files = await Promise.all(chosen.map((id) => loadOpening(id).catch(() => null)));
+  if (chosen.length && files.every((f) => !f)) throw new Error('openings unavailable');
   const review: { d: Drill; due: string }[] = [];
   const fresh: QueueItem[] = [];
   for (const o of files) {
@@ -233,4 +234,73 @@ export function sanToUci(fen: string, san: string): string | null {
     const m = c.move(san);
     return m.from + m.to + (m.promotion ?? '');
   } catch { return null; }
+}
+
+/* ---------- recall (daily session): dropped in the middle of a learned line ---------- */
+
+/** A learned line, up to the part already known (an extension not learned yet: its base only). */
+export interface KnownLine { drill: Drill; upTo: number }
+/** A recall question: the line, and the ply (my move) where it starts. */
+export interface RecallQ { line: KnownLine; start: number }
+
+/** The lines already learned in the chosen openings (all of them, or only `only`). */
+export async function knownLines(only?: string[]): Promise<KnownLine[]> {
+  const ids = only ?? stats.value.rep?.chosen ?? [];
+  const files = await Promise.all(ids.map((id) => loadOpening(id).catch(() => null)));
+  // nothing could load (offline): say so instead of « no learned line »
+  if (ids.length && files.every((f) => !f)) throw new Error('openings unavailable');
+  const out: KnownLine[] = [];
+  const seen = new Set<string>();
+  for (const o of files) {
+    if (!o) continue;
+    for (const l of activeLines(o)) {
+      const { drill, state } = openingDrill(o, l);
+      if (state === 'new') continue;
+      const upTo = state === 'extend' ? l.base : drill.upTo;
+      // two lines whose known parts are the same moves would ask the same thing twice
+      const k = `${o.id}|${drill.moves.slice(0, upTo).join(' ')}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ drill, upTo });
+    }
+  }
+  return out;
+}
+
+/**
+ * Where to drop the player in a line: one of my moves in the middle (never the first two plies), leaving if possible
+ * at least two of my moves to find. When a position of the line is due, the start is at or before it, so it is asked.
+ */
+export function recallStart(line: KnownLine, rand: () => number = Math.random, today = dayKey()): number {
+  const plies = myPlies(line.drill, line.upTo);
+  const deep = plies.filter((p) => p >= 2);
+  const roomy = deep.filter((p) => plies.filter((x) => x >= p).length >= 2);
+  // really in the middle: past the first third of the line when possible
+  const middle = roomy.filter((p) => p >= Math.floor(line.upTo / 3));
+  let from = middle.length ? middle : roomy.length ? roomy : deep.length ? deep : plies;
+  const cards = cardsOf(line.drill.kind);
+  const due = plies.find((p) => { const c = cards[nodeKey(line.drill, p)]; return !!c && c.due <= today; });
+  if (due !== undefined) {
+    const before = from.filter((p) => p <= due);
+    from = before.length ? before : [due];
+  }
+  return from[Math.floor(rand() * from.length)];
+}
+
+/**
+ * The recall questions of the day: one per learned line, `max` lines at most, in a random order.
+ * Too many lines: those with a position due come first (earliest first), the others are drawn at random.
+ */
+export function recallQuestions(lines: KnownLine[], max: number, rand: () => number = Math.random, today = dayKey()): RecallQ[] {
+  const shuffle = <T,>(xs: T[]) => {
+    const a = [...xs];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const dueOf = (l: KnownLine) => (dueCount({ ...l.drill, upTo: l.upTo }, today) > 0 ? earliestDue({ ...l.drill, upTo: l.upTo }) : null);
+  const withDue = lines.map((l) => ({ l, due: dueOf(l) }));
+  const due = withDue.filter((x) => x.due).sort((a, b) => a.due!.localeCompare(b.due!)).map((x) => x.l);
+  const rest = shuffle(withDue.filter((x) => !x.due).map((x) => x.l));
+  const picked = [...due, ...rest].slice(0, Math.max(0, max));
+  return shuffle(picked).map((line) => ({ line, start: recallStart(line, rand, today) }));
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { fits, nextTask, playedSan, toFrench } from '../src/lib/notation';
 import { rng } from '../src/lib/coords';
-import { LEVEL_NAMES, type Level } from '../src/lib/notation-levels';
+import { cleanLevels, LEVEL_NAMES, levelsLabel, readKey, type Level } from '../src/lib/notation-levels';
 
 describe('notation', () => {
   it('translates pieces to French', () => {
@@ -36,5 +36,29 @@ describe('notation', () => {
     expect(playedSan(fen, 'e1a1')).toBe('O-O-O');
     expect(playedSan(fen, 'a1a8')).toBe('Rxa8+');
     expect(playedSan(fen, 'a1a9')).toBeNull();
+  });
+});
+
+describe('notation levels (several ticked)', () => {
+  it('draws each move from one of the ticked levels, all of them coming up', () => {
+    const r = rng(7);
+    const levels: Level[] = ['pawns', 'ambiguous'];
+    const seen = new Set<Level>();
+    for (let i = 0; i < 40; i++) {
+      const t = nextTask(levels, r)!;
+      const m = new Chess(t.fen).move(t.move.san);
+      const lv = levels.find((l) => fits(m, l));
+      expect(lv, t.move.san).toBeDefined();
+      seen.add(lv!);
+    }
+    expect(seen.size).toBe(2);
+  }, 30000);
+
+  it('keeps the old record key for a single level and orders the levels', () => {
+    expect(readKey(['pawns'], 'fr')).toBe('pawns|fr');
+    expect(readKey(['ambiguous', 'pawns'], 'en', true)).toBe('pawns+ambiguous|en|nc');
+    expect(cleanLevels([])).toEqual(['pawns']);
+    expect(cleanLevels(['nope', 'special', 'special'])).toEqual(['special']);
+    expect(levelsLabel(['pawns', 'pieces', 'captures', 'special', 'ambiguous'])).toBe('Tous les coups');
   });
 });

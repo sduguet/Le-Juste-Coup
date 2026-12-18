@@ -87,6 +87,8 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
   const [now, setNow] = useState(0);
   const [say, setSay] = useState('');
   const [choices, setChoices] = useState<string[]>([]);
+  /** Counts the targets shown: re-keys the name flashed in the middle of the board (desktop). */
+  const [shownN, setShownN] = useState(0);
   /** What `finish` saved: the score or the time, and whether it beat the record. */
   const [result, setResult] = useState<{ value: number; record: boolean; first: boolean } | null>(null);
   const misses = useRef<Miss[]>([]);
@@ -146,6 +148,7 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
       setMarks({ [t.sq]: 'lit' });
     }
     shownAt.current = performance.now();
+    setShownN((n) => n + 1);
     setSay(cfg.mode === 'find' ? `Case ${t.sq}` : cfg.mode === 'line' ? lineLabel(t.line!) : cfg.mode === 'color' ? `${t.sq} : blanche ou noire ?` : 'Quelle est cette case ?');
   }
 
@@ -265,6 +268,11 @@ function CoordsRun({ cfg, daily, pool, onAgain }: { cfg: RunConfig; daily: boole
             onTap={answer}
             label={cfg.mode === 'name' ? 'Échiquier : une case est allumée' : 'Échiquier vierge : touche la case demandée'}
           />
+        )}
+        {/* desktop: the square's name flashes for a second in the middle of the board (between d4, d5, e4 and e5),
+            where the eyes already are. It lets every click through, even on the square it covers. */}
+        {cfg.mode === 'find' && phase === 'play' && (
+          <div class="co-flash num" key={shownN} aria-hidden="true">{target.sq}</div>
         )}
         {phase === 'count' && <div class="co-count" key={count} aria-hidden="true">{count || 'Go'}</div>}
         {combo >= 10 && combo % 10 === 0 && phase === 'play' && (

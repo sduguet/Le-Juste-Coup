@@ -15,11 +15,11 @@ import { play, vibrate } from '../lib/sound';
 import { navigate } from '../lib/router';
 import { dayKey, settings, stats, updateStats } from '../lib/store';
 import { daysBetween } from '../lib/srs';
-import { loadSession, saveSession } from '../lib/session';
+import { markStep, RECALL_MAX } from '../lib/session';
 import {
-  activeLines, cardsOf, chosenMove, dueCount, earliestDue, endgameDrill, endgamesQueue, gradeNode, loadEndgames, loadOpening, loadOpeningIndex,
-  markLearned, myPlies, newToday, NEW_PER_DAY, nodeKey, openingDrill, openingsQueue, reachableChoices, sanToUci, setChoice, START_FEN,
-  type Drill, type EndgamePos, type OpeningFile, type OpeningIndexItem, type QueueItem,
+  activeLines, cardsOf, chosenMove, dueCount, earliestDue, endgameDrill, endgamesQueue, gradeNode, knownLines, loadEndgames, loadOpening, loadOpeningIndex,
+  markLearned, myPlies, newToday, NEW_PER_DAY, nodeKey, openingDrill, openingsQueue, reachableChoices, recallQuestions, sanToUci, setChoice, START_FEN,
+  type Drill, type EndgamePos, type KnownLine, type OpeningFile, type OpeningIndexItem, type QueueItem,
 } from '../lib/lines';
 
 const MAX_CHOSEN = 3;
@@ -295,7 +295,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
           if (state === 'new' || state === 'extend') return [{ drill, mode: 'learn' as const }];
           return [{ drill, mode: 'review' as const }];
         })
-        : openingsQueue(fromSession ? { maxReview: 4, maxNew: 1 } : q.get('mode') === 'new' ? { maxReview: 0, maxNew: 1 } : q.get('mode') === 'review' ? { maxNew: 0 } : {});
+        : openingsQueue(fromSession ? { maxReview: 0, maxNew: 1 } : q.get('mode') === 'new' ? { maxReview: 0, maxNew: 1 } : q.get('mode') === 'review' ? { maxNew: 0 } : {});
     p.then((list) => {
       setQueue(list);
       if (!list.length) { setPhase('empty'); return; }
@@ -502,10 +502,9 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
     if (idx + 1 < queue.length) { setIdx(idx + 1); begin(queue[idx + 1]); }
     else setPhase('done');
   };
+  /** The session's « new line » step is over (learned, or left): back to the session, which goes on after it. */
   const backToSession = () => {
-    const st = loadSession();
-    st.openingsDone = true;
-    saveSession(st);
+    markStep('learn');
     navigate('/session');
   };
   const home = kind === 'openings' ? '/openings' : '/endgames';
@@ -539,7 +538,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
           <h2>{phase === 'done' ? 'C’est en mémoire !' : phase === 'empty' ? 'Tout est à jour' : 'Oups'}</h2>
           <p>{msg}</p>
           <div class="row-center">
-            {fromSession ? <button class="btn btn-primary" onClick={backToSession}>Reprendre ma séance</button> : <a class="btn btn-primary" href={home}>Retour</a>}
+            {fromSession ? <button class="btn btn-primary" onClick={phase === 'error' ? () => navigate('/session') : backToSession}>Reprendre ma séance</button> : <a class="btn btn-primary" href={home}>Retour</a>}
           </div>
         </div>
       </div>
@@ -655,7 +654,7 @@ export function LineTrainer({ kind }: { kind: 'openings' | 'endgames' }) {
 
 /** Positions per quiz. */
 const QUIZ_LEN = 8;
-interface QuizLine { drill: Drill; upTo: number }
+type QuizLine = KnownLine;
 interface QuizQ { start: number; line: QuizLine }
 type QuizPhase = 'loading' | 'play' | 'opp' | 'wrong' | 'qDone' | 'done' | 'empty' | 'error';
 
@@ -680,11 +679,16 @@ function quizQuestions(lines: QuizLine[], n = QUIZ_LEN): QuizQ[] {
  * Quiz of one opening: positions taken at random from the lines already learned, mixed together.
  * From each one, play the rest of the line; the opponent may answer with any learned line that goes through the position.
  * A mistake sends that position back to tomorrow, as in a review.
+ * From the daily session (`?from=session`, « Mes lignes »): every opening of the repertoire, one position per learned
+ * line (15 at most), in a random order, and the opponent stays on the line asked.
  */
 export function OpeningQuiz() {
   const q = useMemo(query, []);
+  const fromSession = q.get('from') === 'session';
   const oid = q.get('o') ?? '';
   const [opening, setOpening] = useState<OpeningFile | null>(null);
+  /** My side in the position asked (a session mixes openings of both colours). */
+  const [color, setColor] = useState<'w' | 'b'>('w');
   const [lines, setLines] = useState<QuizLine[]>([]);
   const [qs, setQsS] = useState<QuizQ[]>([]);
   const [qi, setQiS] = useState(0);
@@ -713,24 +717,24 @@ export function OpeningQuiz() {
   useEffect(() => () => clear(), []);
 
   useEffect(() => {
-    loadOpening(oid).then((o) => {
-      setOpening(o);
-      const ls: QuizLine[] = [];
-      for (const l of activeLines(o)) {
-        const { drill, state } = openingDrill(o, l);
-        if (state === 'new') continue;
-        // an extension not learned yet: only its base is known
-        ls.push({ drill, upTo: state === 'extend' ? l.base : drill.upTo });
-      }
+    const p = fromSession
+      ? knownLines()
+      : loadOpening(oid).then((o) => { setOpening(o); return knownLines([o.id]); });
+    p.then((ls) => {
+      linesRef.current = ls;
       setLines(ls);
       if (!ls.length) { setPhase('empty'); return; }
-      const list = quizQuestions(ls);
+      const list = fromSession ? recallQuestions(ls, RECALL_MAX) : quizQuestions(ls);
       setQs(list);
       begin(list[0]);
     }).catch(() => setPhase('error'));
   }, []);
-
-  const color = opening?.color ?? 'w';
+  /** The lines, for the timers and handlers created before the state update was applied. */
+  const linesRef = useRef<QuizLine[]>([]);
+  /** The session's recall is over (or left): back to the session, which goes on after it. */
+  const backToSession = () => { markStep('recall'); navigate('/session'); };
+  /** Left before the end (or after an error): the step stays to do, the session offers it again (« Plus tard »). */
+  const leave = () => (!fromSession ? navigate('/openings') : phaseRef.current === 'done' || phaseRef.current === 'empty' ? backToSession() : navigate('/session'));
   const show = (m: Move | null) => {
     setFen(chess.current.fen());
     setLastMove(m ? [m.from, m.to] : null);
@@ -742,15 +746,17 @@ export function OpeningQuiz() {
     else if (m.captured) play('capture');
     else play('move');
   };
-  /** Learned lines that go through the current position and continue after it. */
+  /** Learned lines of the same opening that go through the current position and continue after it. */
   const through = () => {
     const h = chess.current.history();
-    return lines.filter((l) => l.upTo > h.length && h.every((m, i) => l.drill.moves[i] === m));
+    const group = curLine.current?.drill.group;
+    return linesRef.current.filter((l) => l.drill.group === group && l.upTo > h.length && h.every((m, i) => l.drill.moves[i] === m));
   };
 
   const begin = (qq: QuizQ) => {
     clear();
     curLine.current = qq.line;
+    setColor(qq.line.drill.color);
     missed.current = false;
     chess.current = new Chess(START_FEN);
     let m: Move | null = null;
@@ -771,7 +777,11 @@ export function OpeningQuiz() {
     const n = qiRef.current + 1;
     setQi(n);
     if (n < qsRef.current.length) begin(qsRef.current[n]);
-    else setPhase('done');
+    else {
+      setPhase('done');
+      // the session's recall counts as done as soon as all its positions were played
+      if (fromSession) markStep('recall');
+    }
   };
 
   /** After my move: the line ends, or the opponent answers with one of the learned lines. */
@@ -782,7 +792,8 @@ export function OpeningQuiz() {
     if (!opts.length) { finishQ(); return; }
     setPhase('opp');
     later(reduced() ? 150 : 480, () => {
-      const pick = opts[Math.floor(Math.random() * opts.length)];
+      // session: the opponent stays on the line asked (each line gets its own question); quiz: any learned answer
+      const pick = fromSession && opts.includes(curLine.current!) ? curLine.current! : opts[Math.floor(Math.random() * opts.length)];
       curLine.current = pick;
       const m = chess.current.move(pick.drill.moves[ply]);
       sound(m);
@@ -794,7 +805,7 @@ export function OpeningQuiz() {
   };
 
   const onMove = (uci: string) => {
-    if (phaseRef.current !== 'play' || chess.current.turn() !== color) return;
+    if (phaseRef.current !== 'play' || !curLine.current || chess.current.turn() !== curLine.current.drill.color) return;
     const before = chess.current.fen();
     const ply = chess.current.history().length;
     const opts = through();
@@ -832,7 +843,7 @@ export function OpeningQuiz() {
     });
   };
 
-  const restart = () => { const list = quizQuestions(lines); setQs(list); setQi(0); setResults([]); begin(list[0]); };
+  const restart = () => { const list = fromSession ? recallQuestions(lines, RECALL_MAX) : quizQuestions(lines); setQs(list); setQi(0); setResults([]); begin(list[0]); };
 
   const marks = useMemo(() => {
     const mk: Record<string, Mark> = {};
@@ -843,22 +854,24 @@ export function OpeningQuiz() {
     return mk;
   }, [fen, badge]);
 
-  const title = opening?.name ?? 'Quiz';
+  const title = fromSession ? 'Mes lignes' : opening?.name ?? 'Quiz';
   if (phase === 'empty' || phase === 'error' || phase === 'done') {
     const good = results.filter(Boolean).length;
     return (
       <div class="page">
-        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={() => navigate('/openings')}><IconBack /></button><h1>Quiz · {title}</h1></div>
+        <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={leave}><IconBack /></button><h1>{fromSession ? title : `Quiz · ${title}`}</h1></div>
         <div class="card empty">
           <div class="session-done-mascot"><Mascot theme="sacrifice" size={110} /></div>
           <h2>{phase === 'done' ? `${good} / ${results.length}` : phase === 'empty' ? 'Rien à demander' : 'Oups'}</h2>
           <p>{phase === 'error' ? 'Impossible de charger l’ouverture. Vérifie ta connexion.'
-            : phase === 'empty' ? 'Apprends d’abord une ligne de cette ouverture : le quiz pioche dans les lignes déjà apprises.'
+            : phase === 'empty' ? (fromSession ? 'Aucune ligne apprise pour l’instant : apprends-en une, elle reviendra ici.' : 'Apprends d’abord une ligne de cette ouverture : le quiz pioche dans les lignes déjà apprises.')
             : good === results.length ? 'Sans faute : ces lignes sont bien en mémoire.'
             : results.length - good > 1 ? `${results.length - good} positions ratées : elles reviennent demain dans tes révisions.` : '1 position ratée : elle revient demain dans tes révisions.'}</p>
           <div class="row-center">
-            {phase === 'done' && <button class="btn" onClick={restart}><IconReplay />Un autre quiz</button>}
-            <a class="btn btn-primary" href="/openings">Retour</a>
+            {fromSession ? <button class="btn btn-primary" onClick={leave} autoFocus>Reprendre ma séance</button> : <>
+              {phase === 'done' && <button class="btn" onClick={restart}><IconReplay />Un autre quiz</button>}
+              <a class="btn btn-primary" href="/openings">Retour</a>
+            </>}
           </div>
         </div>
       </div>
@@ -888,13 +901,15 @@ export function OpeningQuiz() {
       </div>
       <div class="game-side">
         <div class="game-top">
-          <button class="icon-btn" aria-label="Retour" onClick={() => navigate('/openings')}><IconBack /></button>
+          <button class="icon-btn" aria-label="Retour" onClick={leave}><IconBack /></button>
           <div style={{ minWidth: 0 }}>
             <div class="title">{title}</div>
-            <div class="muted ellipsis" style={{ fontSize: '12px', fontWeight: 600 }}>{lines.length > 1 ? `${lines.length} lignes apprises mélangées` : '1 ligne apprise'}</div>
+            <div class="muted ellipsis" style={{ fontSize: '12px', fontWeight: 600 }}>
+              {fromSession ? (curLine.current ? `${curLine.current.drill.title} · ${Math.min(qi + 1, qs.length)}/${qs.length}` : ' ') : lines.length > 1 ? `${lines.length} lignes apprises mélangées` : '1 ligne apprise'}
+            </div>
           </div>
           <div class="spacer" />
-          <span class="chip chip-gold">Quiz</span>
+          <span class="chip chip-gold">{fromSession ? 'Séance' : 'Quiz'}</span>
         </div>
         <div class="game-panel">
           {qs.length > 0 && (

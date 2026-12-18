@@ -9,8 +9,8 @@ import { awardBadges, creditFlame, settings, stats, updateStats } from '../lib/s
 import { play, vibrate } from '../lib/sound';
 import { navigate } from '../lib/router';
 import { loadPrefs, PENALTY_MS, RUN_MS, secs, median } from '../lib/coords';
-import { LEVEL_NAMES } from '../lib/notation-levels';
-import { nextTask, playedSan, sanIn, type ReadTask } from '../lib/notation';
+import { levelsLabel, readKey } from '../lib/notation-levels';
+import { fits, nextTask, playedSan, sanIn, type ReadTask } from '../lib/notation';
 
 type Phase = 'count' | 'play' | 'over';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,13 +23,16 @@ export function NotationGame() {
 /** « Lis le coup »: a move in algebraic notation, the player plays it. 60 s, a mistake costs 3 s. */
 function NotationRun({ onAgain }: { onAgain: () => void }) {
   const prefs = useRef(loadPrefs()).current;
-  const { level, lang } = prefs;
-  const key = `${level}|${lang}`;
+  const { levels, lang, readNoCoords } = prefs;
+  // no coordinates on the board, by this setting or the global one: a record of its own
+  const noCoords = readNoCoords || !settings.value.coords;
+  const key = readKey(levels, lang, noCoords);
+  const label = levelsLabel(levels);
   const best0 = useRef(stats.value.notation.best[key]).current;
   const [phase, setPhase] = useState<Phase>('count');
   const [count, setCount] = useState(3);
   const [n, setN] = useState(0);
-  const [task, setTask] = useState<ReadTask | null>(() => nextTask(level, Math.random));
+  const [task, setTask] = useState<ReadTask | null>(() => nextTask(levels, Math.random));
   const [fen, setFen] = useState(task?.fen ?? '');
   const [lastMove, setLastMove] = useState<[string, string] | null>(null);
   const [badge, setBadge] = useState<{ sq: string; kind: 'good' | 'bad' } | null>(null);
@@ -69,7 +72,7 @@ function NotationRun({ onAgain }: { onAgain: () => void }) {
   }, [phase]);
 
   const next = () => {
-    const t = nextTask(level, Math.random, task?.move.san);
+    const t = nextTask(levels, Math.random, task?.move.san);
     setTask(t);
     setFen(t?.fen ?? '');
     setN((x) => x + 1);
@@ -133,7 +136,7 @@ function NotationRun({ onAgain }: { onAgain: () => void }) {
           badge={badge}
           arrows={arrows}
           autoQueen={false}
-          coords={settings.value.coords}
+          coords={!noCoords}
           showLegal={false}
           onMove={onMove}
         />
@@ -144,7 +147,7 @@ function NotationRun({ onAgain }: { onAgain: () => void }) {
           <button class="icon-btn" aria-label="Quitter" onClick={() => navigate('/coords')}><IconClose /></button>
           <div class="score num co-score" key={`s${score}`}><b>{score}</b><small>coups</small></div>
           <div class="spacer" />
-          <span class="chip">{LEVEL_NAMES[level]}</span>
+          <span class="chip co-read-chip" title={label}>{levels.length > 1 ? `${levels.length} niveaux` : label}</span>
           <span class="co-clock num" aria-hidden="true">{Math.ceil(left / 1000)}</span>
         </div>
         <div class={`co-timebar${left < 10000 && phase === 'play' ? ' low' : ''}`} aria-hidden="true">
@@ -159,12 +162,13 @@ function NotationRun({ onAgain }: { onAgain: () => void }) {
               {verdict ? (verdict.ok ? '✓ Exact' : `✗ ${verdict.played ? `Tu as joué ${verdict.played}. ` : ''}Le coup était ${sanShown}.`) : phase === 'play' ? 'Joue ce coup sur l’échiquier' : ' '}
             </p>
           </div>
-          {level === 'special' && <p class="muted co-help">O-O = petit roque · O-O-O = grand roque · e8={lang === 'fr' ? 'D' : 'Q'} = promotion en {lang === 'fr' ? 'dame' : 'dame (Queen)'}</p>}
-          {level === 'ambiguous' && <p class="muted co-help">Quand deux pièces peuvent aller sur la case, on précise la colonne (Cbd2) ou la rangée (T1e7) de départ.</p>}
+          {/* the reminder that matters for the move shown (several levels can be mixed) */}
+          {task && levels.includes('special') && fits(task.move, 'special') && <p class="muted co-help">O-O = petit roque · O-O-O = grand roque · e8={lang === 'fr' ? 'D' : 'Q'} = promotion en {lang === 'fr' ? 'dame' : 'dame (Queen)'}</p>}
+          {task && levels.includes('ambiguous') && fits(task.move, 'ambiguous') && <p class="muted co-help">Quand deux pièces peuvent aller sur la case, on précise la colonne (Cbd2) ou la rangée (T1e7) de départ.</p>}
           <div class="kbd-hint only-desktop">Une erreur coûte 3 s · notation {lang === 'fr' ? 'française' : 'anglaise'}</div>
         </div>
       </div>
-      {phase === 'over' && <ReadEnd score={score} errors={errors} best0={best0} med={median(rts.current)} level={LEVEL_NAMES[level]} onAgain={onAgain} />}
+      {phase === 'over' && <ReadEnd score={score} errors={errors} best0={best0} med={median(rts.current)} level={label} onAgain={onAgain} />}
     </div>
   );
 }

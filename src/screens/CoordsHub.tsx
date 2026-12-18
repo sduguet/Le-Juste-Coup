@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { stats, dayKey } from '../lib/store';
+import { settings, stats, dayKey } from '../lib/store';
 import { Mascot } from '../components/Mascot';
 import { IconBack, IconChevron } from '../components/Icons';
 import { navigate } from '../lib/router';
@@ -7,7 +7,7 @@ import {
   AID_LABEL, clock, configLabel, dailyKey, loadPrefs, recordKey, savePrefs, SIDE_LABEL,
   type Aid, type CoordPrefs, type SideSetting,
 } from '../lib/coords';
-import { LEVEL_NAMES } from '../lib/notation-levels';
+import { LEVEL_NAMES, LEVELS, levelsLabel, readKey, type Level } from '../lib/notation-levels';
 
 /** Segmented control (one choice among a few). */
 export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
@@ -47,7 +47,13 @@ export function CoordsHub() {
   const warm = { ...p, sudden: false, noTimer: false };
   const lineBest = c.best[recordKey({ ...warm, mode: 'line' })];
   const colorBest = c.best[recordKey({ ...warm, mode: 'color' })];
-  const readBest = n.best[`${p.level}|${p.lang}`];
+  const readBest = n.best[readKey(p.levels, p.lang, p.readNoCoords || !settings.value.coords)];
+  const toggleLevel = (l: Level) => {
+    const on = p.levels.includes(l);
+    // at least one level stays ticked
+    if (on && p.levels.length === 1) return;
+    set({ levels: LEVELS.filter((x) => (x === l ? !on : p.levels.includes(x))) });
+  };
   /** Settings stay folded (three things at most before playing); each panel remembers whether it was open. */
   const toggleOpen = (k: Panel) => (e: Event) => {
     const next = { ...open, [k]: (e.currentTarget as HTMLDetailsElement).open };
@@ -114,19 +120,30 @@ export function CoordsHub() {
             </div>
           </div>
           <div class="kpi co-kpi">
-            <small>Record · {LEVEL_NAMES[p.level]} · {p.lang === 'fr' ? 'français' : 'anglais'}</small>
+            <small>Record · {levelsLabel(p.levels)} · {p.lang === 'fr' ? 'français' : 'anglais'}{p.readNoCoords ? ' · sans coordonnées' : ''}</small>
             <b class="num">{readBest ?? '—'}</b>
           </div>
           <a class="btn btn-primary btn-lg btn-block" href="/notation">Jouer</a>
           <details class="co-settings" open={!!open.read} onToggle={toggleOpen('read')}>
-            <summary class="opt-toggle">Réglages · {LEVEL_NAMES[p.level]} · {p.lang === 'fr' ? 'FR' : 'EN'}</summary>
-            <div class="setting co-levels">
-              <div class="s-text"><b>Niveau</b></div>
-              <div class="seg seg-wrap" role="group" aria-label="Niveau">
-                {(Object.keys(LEVEL_NAMES) as CoordPrefs['level'][]).map((l) => <button key={l} type="button" aria-pressed={p.level === l} onClick={() => set({ level: l })}>{LEVEL_NAMES[l]}</button>)}
+            <summary class="opt-toggle">Réglages · {p.levels.length === 1 ? LEVEL_NAMES[p.levels[0]] : `${p.levels.length} niveaux`} · {p.lang === 'fr' ? 'FR' : 'EN'}{p.readNoCoords ? ' · sans coordonnées' : ''}</summary>
+            <fieldset class="setting co-levels">
+              <legend class="s-text"><b>Niveaux</b><small>Coche ceux que tu veux : les coups sont tirés au hasard parmi eux.</small></legend>
+              <div class="co-checks">
+                {LEVELS.map((l) => {
+                  const on = p.levels.includes(l);
+                  const last = on && p.levels.length === 1;
+                  return (
+                    <label key={l} class={`co-check${on ? ' on' : ''}`} title={last ? 'Garde au moins un niveau' : undefined}>
+                      <input type="checkbox" checked={on} disabled={last} onChange={() => toggleLevel(l)} />
+                      <span class="co-check-box" aria-hidden="true" />
+                      {LEVEL_NAMES[l]}
+                    </label>
+                  );
+                })}
               </div>
-            </div>
+            </fieldset>
             <Seg label="Notation" value={p.lang} options={[['fr', 'Française (C, F, T, D, R)'], ['en', 'Anglaise (N, B, R, Q, K)']]} onChange={(v) => set({ lang: v })} />
+            <Toggle label="Masquer les coordonnées" sub="Plus de lettres ni de chiffres autour de l’échiquier : à toi de les connaître" value={p.readNoCoords} onChange={(v) => set({ readNoCoords: v })} />
           </details>
         </div>
 

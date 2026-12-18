@@ -9,7 +9,7 @@ import { glickoUpdate, inflateRd } from '../src/lib/glicko';
 import { myPlies, nodeKey } from '../src/lib/lines';
 
 const puzzle = { id: 'p1', fen: '', moves: [], rating: 1200, themes: ['fork'] };
-const state = (): SessionState => ({ day: '2026-01-01', block: 0, done: {}, requeue: [], seq: 0, solved: 0, total: 0, openingsDone: false, finished: false });
+const state = (): SessionState => ({ day: '2026-01-01', block: 0, done: {}, requeue: [], seq: 0, solved: 0, total: 0, steps: {}, finished: false });
 
 describe('session (idea 1)', () => {
   it('a failed puzzle comes back 5 to 8 puzzles later, twice at most', () => {

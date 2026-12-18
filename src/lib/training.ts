@@ -1,6 +1,6 @@
 /**
  * Where the Trainer's puzzles come from: one theme (normal or "Apprendre"), the demons (with their twins),
- * an opening family, or the daily session that chains warm-up, openings, weakness mix and new puzzles.
+ * an opening family, or the daily session that chains warm-up, my lines, a new line, opening puzzles and weakness mix.
  */
 import type { Puzzle } from './puzzle-engine';
 import { CATEGORIES, categoryOfMotif, getCategory, mainTheme, MOTIF_PRIORITY } from './categories';
@@ -10,9 +10,9 @@ import { isDue, twinDue } from './srs';
 import { isRecentlySeen } from './seen';
 import { playedBefore, type JournalMode } from './journal';
 import { reliable, weakest } from './perf';
-import { openingsQueue } from './lines';
+import { knownLines, loadOpeningIndex, openingsQueue } from './lines';
 import { loadBank, remaining } from './games';
-import { BLOCKS, loadSession, saveSession, sessionPlan, type SessionState } from './session';
+import { BLOCKS, hasRepertoire, loadSession, saveSession, sessionPlan, type SessionState, type SessionStep } from './session';
 
 export type TrainerSource =
   | { kind: 'theme'; cat: string; learn?: boolean }
@@ -42,8 +42,8 @@ export interface Item {
   tries?: number;
 }
 
-/** An interstitial step of the session (openings review happens on its own screen). */
-export interface Interstitial { interstitial: 'openings' }
+/** An interstitial step of the session (recall of my lines and the new line happen on their own screens). */
+export interface Interstitial { interstitial: SessionStep }
 export type Next = Item | Interstitial | null;
 
 export { categoryOfMotif };
@@ -52,6 +52,8 @@ export { categoryOfMotif };
 export const LEARN_OFFSET = 300;
 
 const rated = (p: Puzzle) => !playedBefore(p.id);
+
+const isNetworkError = (e: unknown) => (typeof navigator !== 'undefined' && navigator.onLine === false) || e instanceof TypeError || /manifest|\.json|unavailable|fetch|network|^\d{3}$/i.test(String((e as Error)?.message ?? ''));
 
 /** Twin of a demon: unseen puzzle of the same main motif, within ±100, from the theme file. */
 export async function pickTwin(demon: Puzzle, exclude: Set<string>): Promise<Puzzle | null> {
@@ -107,6 +109,26 @@ export async function nextOpening(family: string, exclude: Set<string>, color?: 
   return { puzzle: p, role: 'new', rated: rated(p), hide: true, mode: 'opening', jmode: 'o' };
 }
 
+/**
+ * Session: a puzzle from one of the repertoire's openings, on the side I play there.
+ * The openings take turns (k-th puzzle of the block); one without puzzles left gives way to the next.
+ */
+export async function nextRepertoirePuzzle(exclude: Set<string>, k: number): Promise<Item | null> {
+  const chosen = stats.value.rep?.chosen ?? [];
+  if (!chosen.length) return null;
+  const index = await loadOpeningIndex();
+  const reps = chosen.map((id) => index.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o);
+  for (let i = 0; i < reps.length; i++) {
+    const o = reps[(k + i) % reps.length];
+    try {
+      return await nextOpening(o.family, exclude, o.color);
+    } catch (e) {
+      if (isNetworkError(e) && !/empty opening/.test(String((e as Error)?.message))) throw e;
+    }
+  }
+  return null;
+}
+
 /** Next puzzle from the player's own games (not played yet), or null while none is waiting. */
 export async function nextGamePuzzle(exclude: Set<string>): Promise<Item | null> {
   const b = await loadBank();
@@ -115,18 +137,35 @@ export async function nextGamePuzzle(exclude: Set<string>): Promise<Item | null>
   return { puzzle: p, role: 'new', rated: false, hide: true, mode: 'games', jmode: 'g' };
 }
 
-/** Warm-up (conclave idea 18): easy (−400), short (1 or 2 moves), to train fast recognition. */
-export async function nextWarmup(exclude: Set<string>): Promise<Item> {
+/** Is the puzzle a single move to find (the opponent's move, then mine)? */
+const oneMove = (p: Puzzle) => p.moves.length <= 2 || p.themes.includes('oneMove');
+
+/**
+ * Warm-up (conclave idea 18): easy puzzles (about 400 below the rating) to get going.
+ * Two in three are mates in 1, the others a short tactic (a piece to take, a fork) in one or two moves.
+ */
+export async function nextWarmup(exclude: Set<string>, k = 0): Promise<Item> {
   const r = Math.max(400, stats.value.glicko.rating - 400);
+  const near = (w: number) => (x: Puzzle) => Math.abs(x.rating - r) <= w;
+  const item = (p: Puzzle, cat?: string): Item => ({ puzzle: p, role: 'warmup', rated: false, hide: true, mode: 'warmup', jmode: 'w', category: cat });
+  const cat = k % 3 === 2 ? (k % 2 ? 'fork' : 'hangingPiece') : 'mateIn1';
+  try {
+    const pool = await loadTheme(cat);
+    // easy first: at most the target, then a little above, short lines only
+    const easy = (w: number) => (x: Puzzle) => x.rating <= r + w / 2 && near(w)(x);
+    const short = (x: Puzzle) => cat === 'mateIn1' || x.moves.length <= 4;
+    const p = pickFromPool(pool, [150, 300, 600].flatMap((w) => [(x: Puzzle) => short(x) && oneMove(x) && easy(w)(x), (x: Puzzle) => short(x) && easy(w)(x)]).concat([(x) => short(x) && x.rating <= r + 400]), exclude);
+    if (p) return item(p, cat);
+  } catch (e) {
+    if (isNetworkError(e)) throw e;
+  }
+  // theme file unusable: short puzzles of the streak bands
   for (let i = 0; i < 6; i++) {
     const p = await pickStreakPuzzle(r, null, exclude);
     exclude.add(p.id);
-    if (p.moves.length <= 4 || p.themes.includes('oneMove') || p.themes.includes('short')) {
-      return { puzzle: p, role: 'warmup', rated: false, hide: true, mode: 'warmup', jmode: 'w' };
-    }
+    if (p.moves.length <= 4 || oneMove(p) || p.themes.includes('short')) return item(p);
   }
-  const p = await pickStreakPuzzle(r, null, exclude);
-  return { puzzle: p, role: 'warmup', rated: false, hide: true, mode: 'warmup', jmode: 'w' };
+  return item(await pickStreakPuzzle(r, null, exclude));
 }
 
 const MOTIF_CATS = CATEGORIES.filter((c) => !c.hidden && c.family !== 'endgames');
@@ -164,26 +203,20 @@ export async function nextMix(exclude: Set<string>, k: number): Promise<Item> {
   return { puzzle: p, role: 'new', rated: rated(p), hide: true, mode: 'session', jmode: 'm', category: cat };
 }
 
-/** "Du neuf": a motif not practised much yet, at the player's level. */
-export async function nextNew(exclude: Set<string>): Promise<Item> {
-  const prog = stats.value.catProgress;
-  const cats = [...MOTIF_CATS].sort((a, b) => (prog[a.id]?.attempts ?? 0) - (prog[b.id]?.attempts ?? 0)).slice(0, 8);
-  const cat = cats[Math.floor(Math.random() * cats.length)].id;
-  const p = await pickThemePuzzle(cat, stats.value.glicko.rating, exclude);
-  return { puzzle: p, role: 'new', rated: rated(p), hide: true, mode: 'session', jmode: 't', category: cat };
-}
-
 /* ---------------- The daily session (conclave idea 1) ---------------- */
 
 export { BLOCKS, loadSession, saveSession, sessionPlan, type SessionState };
 
-/** The openings step is part of the session when the repertoire has something to review or learn today. */
-async function openingsAvailable(): Promise<boolean> {
-  if (!stats.value.rep?.chosen?.length) return false;
-  try { return (await openingsQueue({ maxReview: 4, maxNew: 1 })).length > 0; } catch { return false; }
+/** Recall step: there is at least one learned line to be dropped into. */
+async function recallAvailable(): Promise<boolean> {
+  if (!hasRepertoire()) return false;
+  try { return (await knownLines()).length > 0; } catch (e) { if (isNetworkError(e)) throw e; return false; }
 }
-
-const isNetworkError = (e: unknown) => (typeof navigator !== 'undefined' && navigator.onLine === false) || e instanceof TypeError || /manifest|\.json|unavailable|fetch|network|^\d{3}$/i.test(String((e as Error)?.message ?? ''));
+/** New-line step: a line (or an extension) is waiting and today's limit of new lines is not reached. */
+async function learnAvailable(): Promise<boolean> {
+  if (!hasRepertoire()) return false;
+  try { return (await openingsQueue({ maxReview: 0, maxNew: 1 })).length > 0; } catch (e) { if (isNetworkError(e)) throw e; return false; }
+}
 
 /** Next step of the session (mutates and saves the state). */
 export async function nextInSession(st: SessionState, exclude: Set<string>): Promise<Next> {
@@ -193,16 +226,21 @@ export async function nextInSession(st: SessionState, exclude: Set<string>): Pro
     saveSession(st);
     return { puzzle: back.puzzle, role: 'relearn', rated: false, hide: false, mode: 'session', jmode: 'm', block: back.block, tries: back.tries };
   }
-  while (st.block < BLOCKS.length) {
-    const b = BLOCKS[st.block];
+  const rep = hasRepertoire();
+  // without a repertoire its blocks are passed over without being closed: picked later today, they still come
+  let i = st.block, passed = false;
+  while (i < BLOCKS.length) {
+    const b = BLOCKS[i];
+    if (b.repertoire && !rep) { i++; passed = true; continue; }
     const done = st.done[b.id] ?? 0;
     let item: Next = null;
     if (done < b.target) {
       try {
-        if (b.id === 'warmup') item = await nextWarmup(exclude);
-        else if (b.id === 'openings') item = !st.openingsDone && (await openingsAvailable()) ? { interstitial: 'openings' } : null;
-        else if (b.id === 'mix') item = await nextMix(exclude, done);
-        else item = await nextNew(exclude);
+        if (b.id === 'warmup') item = await nextWarmup(exclude, done);
+        else if (b.id === 'recall') item = !st.steps.recall && (await recallAvailable()) ? { interstitial: 'recall' } : null;
+        else if (b.id === 'learn') item = !st.steps.learn && (await learnAvailable()) ? { interstitial: 'learn' } : null;
+        else if (b.id === 'openPuzzles') item = await nextRepertoirePuzzle(exclude, done);
+        else item = await nextMix(exclude, done);
       } catch (e) {
         // offline or a file that cannot load: report it instead of silently skipping the block
         if (isNetworkError(e)) throw e;
@@ -213,7 +251,10 @@ export async function nextInSession(st: SessionState, exclude: Set<string>): Pro
       if ('puzzle' in item) item.block = b.id;
       return item;
     }
-    st.block++;
+    // a step with nothing to do today counts as done (the home screen ticks it)
+    if (b.step) st.steps = { ...st.steps, [b.id]: true };
+    i++;
+    if (!passed) st.block = i;
     saveSession(st);
   }
   // blocks done: finish the puzzles failed at the very end

@@ -2,6 +2,7 @@
  * Coordinates training (conclave « Coordonnées »): pure helpers, no DOM, no store.
  * Squares are named like "e4"; a side is the orientation the board is seen from.
  */
+import { cleanLevels } from './notation-levels';
 export type Side = 'w' | 'b';
 export type SideSetting = Side | 'alt';
 /** find: a name is shown, touch the square · name: a square lights up, give its name · line / color: warm-ups */
@@ -227,14 +228,23 @@ export const clock = (ms: number) => {
 export interface CoordPrefs extends RunConfig {
   /** Left-handed: the top bar and the side panel are mirrored. */
   lefty: boolean;
-  /** « Lis le coup »: level and notation language. */
-  level: import('./notation-levels').Level;
+  /** « Lis le coup »: levels ticked (moves are drawn from all of them), notation language, board coordinates hidden. */
+  levels: import('./notation-levels').Level[];
+  /** Single level of the older versions: only read to fill `levels`. */
+  level?: import('./notation-levels').Level;
   lang: 'fr' | 'en';
+  readNoCoords: boolean;
 }
 const PREFS_KEY = 'ljc:coords';
-export const DEFAULT_PREFS: CoordPrefs = { mode: 'find', side: 'w', aid: 'edges', sudden: false, noTimer: false, answer: 'choices', lefty: false, level: 'pawns', lang: 'fr' };
+export const DEFAULT_PREFS: CoordPrefs = { mode: 'find', side: 'w', aid: 'edges', sudden: false, noTimer: false, answer: 'choices', lefty: false, levels: ['pawns'], lang: 'fr', readNoCoords: false };
 export function loadPrefs(): CoordPrefs {
-  try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PREFS }; }
+  let saved: Partial<CoordPrefs> = {};
+  try { saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {}; } catch { /* */ }
+  const p: CoordPrefs = { ...DEFAULT_PREFS, ...saved };
+  // older saves had a single `level`: it becomes the only ticked level
+  p.levels = cleanLevels(Array.isArray(saved.levels) ? saved.levels : saved.level ? [saved.level] : DEFAULT_PREFS.levels, saved.level ?? 'pawns');
+  delete p.level;
+  return p;
 }
 export function savePrefs(p: Partial<CoordPrefs>) {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify({ ...loadPrefs(), ...p })); } catch { /* private mode */ }

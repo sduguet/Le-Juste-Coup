@@ -79,8 +79,13 @@ export interface ReadTask {
   move: Move;
 }
 
-/** A position and a move of the level, or null after many tries (very unlikely). */
-export function nextTask(level: Level, rand: () => number, avoid?: string): ReadTask | null {
+/**
+ * A position and a move of one of the levels, or null after many tries (very unlikely).
+ * Several levels ticked: each move is drawn from one of them at random, so they all come up mixed.
+ */
+export function nextTask(levels: Level | readonly Level[], rand: () => number, avoid?: string): ReadTask | null {
+  const list = typeof levels === 'string' ? [levels] : levels.length ? levels : (['pawns'] as const);
+  const level = list[Math.floor(rand() * list.length)];
   for (let i = 0; i < 80; i++) {
     const c = level === 'special' && rand() < 0.5 ? promotionSetup(rand) : randomGame(rand);
     if (!c || c.isGameOver()) continue;

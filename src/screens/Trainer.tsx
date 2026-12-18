@@ -24,6 +24,7 @@ import {
   BLOCKS, loadSession, nextDemon, nextGamePuzzle, nextInSession, nextOpening, nextTheme, saveSession, sessionPlan, sessionResult,
   type Item, type SessionState, type TrainerSource,
 } from '../lib/training';
+import { RECALL_MAX, type SessionStep } from '../lib/session';
 
 export type { TrainerSource };
 
@@ -38,7 +39,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [empty, setEmpty] = useState(false);
-  const [interstitial, setInterstitial] = useState(false);
+  const [interstitial, setInterstitial] = useState<SessionStep | null>(null);
   const [finished, setFinished] = useState<null | { first: boolean }>(null);
   const [hintLevel, setHintLevel] = useState(0);
   const [delta, setDelta] = useState<{ v: number; k: number } | null>(null);
@@ -145,7 +146,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     pz.start(it.puzzle, { blind: blindOk });
   };
 
-  const pick = async (): Promise<Item | 'interstitial' | null> => {
+  const pick = async (): Promise<Item | SessionStep | null> => {
     const ex = exclude.current;
     if (source.kind === 'theme') return nextTheme(source.cat, learn, ex);
     if (source.kind === 'review') return nextDemon(ex, ahead.current);
@@ -153,7 +154,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     if (source.kind === 'games') return nextGamePuzzle(ex);
     const n = await nextInSession(sess.current!, ex);
     if (!n) return null;
-    return 'interstitial' in n ? 'interstitial' : n;
+    return 'interstitial' in n ? n.interstitial : n;
   };
 
   const load = () => {
@@ -168,7 +169,7 @@ export function Trainer({ source }: { source: TrainerSource }) {
     wrongUci.current = undefined;
     setOutcome(null);
     setDelta(null);
-    setInterstitial(false);
+    setInterstitial(null);
     counted.current = false;
     // past 2 a.m. a new day starts: today's session is a new one
     if (sess.current && sess.current.day !== dayKey()) { sess.current = loadSession(); lastBlock.current = undefined; setFinished(null); }
@@ -177,11 +178,12 @@ export function Trainer({ source }: { source: TrainerSource }) {
       .then((it) => {
         if (id !== loadId.current) return;
         setLoading(false);
-        if (it === 'interstitial') { setInterstitial(true); return; }
+        if (it === 'recall' || it === 'learn') { setInterstitial(it); return; }
         if (!it) {
           if (sess.current) {
             const st = sess.current;
-            if (!st.total && !st.openingsDone) {
+            // nothing played today and nothing could be prepared: an error, not a finished session
+            if (!st.total) {
               setError('Impossible de préparer ta séance pour l’instant. Vérifie ta connexion puis réessaie.');
               return;
             }
@@ -250,20 +252,26 @@ export function Trainer({ source }: { source: TrainerSource }) {
     ? (ahead.current ? stats.value.missed : dueReviews.value).filter((m) => !exclude.current.has(m.id)).length
     : 0;
 
-  /* ---------- session: openings step ---------- */
+  /* ---------- session: steps played on their own screen (my lines, a new line) ---------- */
   if (interstitial && sess.current) {
     const st = sess.current;
+    const skip = () => { st.steps = { ...st.steps, [interstitial]: true }; saveSession(st); load(); };
+    const recall = interstitial === 'recall';
     return (
       <div class="page">
         <div class="page-head"><button class="icon-btn" aria-label="Retour" onClick={back}><IconBack /></button><h1>Ma séance</h1></div>
         <SessionBar st={st} />
         <div class="card empty session-step">
-          <div class="big">📖</div>
-          <h2>Tes ouvertures</h2>
-          <p>Quelques lignes de ton répertoire reviennent aujourd’hui. Trois à cinq minutes, puis on reprend les puzzles.</p>
+          <div class="big">{recall ? '📖' : '🌱'}</div>
+          <h2>{recall ? 'Tes lignes' : 'Une nouvelle ligne ?'}</h2>
+          <p>{recall
+            ? `Tu arrives au milieu d’une de tes lignes, dans le désordre : joue la suite de mémoire. Une position par ligne apprise, ${RECALL_MAX} au maximum.`
+            : 'Tu peux apprendre une ligne de plus de ton répertoire maintenant (trois minutes environ), ou passer directement aux problèmes d’ouverture.'}</p>
           <div class="row-center">
-            <button class="btn" onClick={() => { st.openingsDone = true; saveSession(st); load(); }}>Plus tard</button>
-            <button class="btn btn-primary" onClick={() => navigate('/openings/train?from=session')}>Réviser mes lignes</button>
+            <button class="btn" onClick={skip}>{recall ? 'Plus tard' : 'Passer'}</button>
+            <button class="btn btn-primary" onClick={() => navigate(recall ? '/openings/quiz?from=session' : '/openings/train?mode=new&from=session')} autoFocus>
+              {recall ? 'Réciter mes lignes' : 'Apprendre une ligne'}
+            </button>
           </div>
         </div>
       </div>

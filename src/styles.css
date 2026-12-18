@@ -867,6 +867,10 @@ body:has(.no-nav)::before { opacity: .55; }
   .game-panel > .status { order: 2; margin: 8px 0 10px; }
   .board-wrap { order: 3; }
   .game-panel > .game-actions { order: 4; margin: 12px 0 auto; padding-bottom: 12px; }
+  /* no action row under the board (e.g. « Quelle est la menace ? »): nothing below takes the free space, so the
+     board would sink to the bottom under a big empty gap. Keep it up, as on the other defense screens. */
+  .game:not(:has(.game-panel > .game-actions)) > .board-wrap { margin-bottom: auto; }
+  .game:not(:has(.game-panel > .game-actions)) .game-panel > .statbar { margin-top: clamp(8px, 4dvh, 36px); }
 }
 
 /* ===== Reviews due + reminders ===== */
@@ -1656,7 +1660,23 @@ ul.ideas li::before { content: ""; position: absolute; left: 3px; top: .5em; wid
 .co-settings .seg button { color: var(--ink-muted); }
 .co-settings .seg button[aria-pressed="true"] { background: var(--seg); color: var(--ink); }
 .seg-wrap { flex-wrap: wrap; }
-.co-levels .seg { width: 100%; }
+.co-levels { flex-direction: column; align-items: stretch; border: 0; border-bottom: 1px dashed var(--border); margin: 0; min-width: 0; }
+.co-levels > legend { float: left; width: 100%; padding: 0; margin-bottom: 10px; }
+.co-levels > legend small { display: block; }
+.co-checks { clear: both; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.co-check {
+  position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer;
+  background: var(--bg-2); border: 2px solid var(--border); border-radius: 8px; font-weight: 700; font-size: 14px; line-height: 1.2;
+  transition: border-color .15s, background .15s;
+}
+.co-check input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.co-check-box { flex: none; width: 20px; height: 20px; border-radius: 5px; border: 2px solid var(--outline); background: var(--paper, #fff); display: grid; place-items: center; }
+.co-check.on { border-color: var(--lavender); background: color-mix(in srgb, var(--lavender) 22%, var(--bg-2)); }
+.co-check.on .co-check-box { background: var(--lavender); }
+.co-check.on .co-check-box::after { content: ""; width: 10px; height: 6px; border: solid var(--ink); border-width: 0 0 3px 3px; transform: translateY(-1px) rotate(-45deg); }
+.co-check:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.co-check:has(input:disabled) { cursor: default; }
+.co-read-chip { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-daily .ico { background: var(--seg-yellow); }
 .co-daily-ico { font: 400 28px/1 var(--font-display); color: var(--gold-lo); width: auto !important; height: auto !important; }
 .df-kpis { margin-bottom: 26px; }
@@ -1701,6 +1721,20 @@ ul.ideas li::before { content: ""; position: absolute; left: 3px; top: .5em; wid
 .co-loupe i.on { background: var(--gold); box-shadow: 0 0 0 1.5px var(--outline); z-index: 1; }
 .co-count { position: absolute; inset: 0; display: grid; place-items: center; z-index: 30; pointer-events: none;
   font: 400 clamp(64px, 24cqw, 140px)/1 var(--font-display); color: var(--gold); text-shadow: 5px 5px 0 #000; animation: pop .45s var(--ease-spring); }
+.co-flash { display: none; }
+@media (min-width: 900px) {
+  /* « Trouve la case »: the name shown on the board for 1 s, then gone; clicks go through it (pointer-events: none) */
+  .co-flash {
+    display: grid; place-items: center; position: absolute; inset: 0; z-index: 20; pointer-events: none; user-select: none;
+    font-family: var(--font) !important; font-weight: 800 !important; font-size: clamp(56px, 18cqw, 128px); line-height: 1;
+    color: var(--gold); text-shadow: 4px 4px 0 #000, 0 0 24px rgb(0 0 0 / .45);
+    animation: coFlash 1.2s ease-out forwards;
+  }
+  :root[data-theme="light"] .co-flash { color: var(--gold-lo); text-shadow: 3px 3px 0 var(--paper-2), 0 0 18px rgb(255 255 255 / .6); }
+}
+@keyframes coFlash { 0% { opacity: 0; transform: scale(.85); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .co-flash { animation: coFlashStill 1.2s steps(1, end) forwards !important; animation-duration: 1.2s !important; } }
+@keyframes coFlashStill { 0% { opacity: 1; } 100% { opacity: 0; } }
 .co-mascot { position: absolute; right: 2%; bottom: 2%; z-index: 25; pointer-events: none; animation: coMascot .9s var(--ease-spring) forwards; }
 @keyframes coMascot { 0% { transform: translateX(120%); } 25%, 75% { transform: none; } 100% { transform: translateX(120%); } }
 .co-blind { width: 100%; aspect-ratio: 1; border-radius: 6px; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, var(--surface-2), var(--bg-2)); border: 3px solid var(--outline); }
